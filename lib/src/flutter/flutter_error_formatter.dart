@@ -26,6 +26,14 @@ bool isProjectSourceFile(String file, {List<String> projectPackages = const []})
   return !_outsideProject.hasMatch(uri.path.replaceAll(r'\', '/').toLowerCase());
 }
 
+/// The search behind `TidyLog.locate`, which wraps it so it never throws.
+/// Not exported: call `TidyLog.locate` instead.
+FrameRef? locateWidget(FlutterErrorDetails details, List<String> packages) {
+  final info = details.informationCollector?.call().toList() ?? const <DiagnosticsNode>[];
+  return FlutterErrorFormatter._nearestProjectWidget(info, packages) ??
+      FlutterErrorFormatter._describedWidget(info, packages);
+}
+
 /// Formats [FlutterErrorDetails] in the tidy layout.
 ///
 /// The first time a message is seen it prints the message, a few lines of
@@ -132,10 +140,11 @@ final class FlutterErrorFormatter {
   }
 
   /// Where in your code the failing widget was created, for errors whose
-  /// stack has no frame of yours (build, layout and paint errors).
+  /// stack has no frame of yours (build, layout and paint errors). Goes
+  /// through the public `TidyLog.locate`, so apps see the same location.
   static FrameRef? _widgetLocation(FlutterErrorDetails details, List<String> packages) {
-    final info = details.informationCollector?.call().toList() ?? const <DiagnosticsNode>[];
-    return _nearestProjectWidget(info, packages) ?? _describedWidget(info, packages);
+    final found = TidyLog.locate(details, projectPackages: packages);
+    return found == null ? null : FrameRef(found.location, found.widget);
   }
 
   /// Debug builds attach the failing element as a [DebugCreator]. Flutter's

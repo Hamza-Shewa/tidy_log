@@ -167,6 +167,30 @@ abstract final class TidyLog {
   /// Applies the redaction keys to [text].
   static String redact(String text) => _redactor.apply(text);
 
+  /// Where in your code the widget behind [details] was created: the same
+  /// location the tidy error layout prints for build, layout and paint
+  /// errors (a `RenderFlex` overflow, a missing `Material`).
+  ///
+  /// `location` is `path:line:column`, shortened like the printed location
+  /// (`lib/app/home_page.dart:42:7` for your app's own files); `widget` is
+  /// the widget type, such as `Row`. Debug builds walk up from the failing
+  /// element to the nearest widget created in your code; otherwise the
+  /// "relevant error-causing widget" text is used when it points at your
+  /// code. Widgets from the pub cache or the Flutter SDK never count.
+  ///
+  /// [projectPackages] defaults to [TidyLog.projectPackages]. Call it while
+  /// the failing element is still mounted, for instance from
+  /// `FlutterError.onError`. Returns null when no widget of yours is found,
+  /// and never throws.
+  static ({String location, String widget})? locate(FlutterErrorDetails details, {List<String>? projectPackages}) {
+    try {
+      final found = locateWidget(details, projectPackages ?? _projectPackages);
+      return found == null ? null : (location: found.location, widget: found.member);
+    } on Object {
+      return null;
+    }
+  }
+
   /// Replaces Flutter's error box with the tidy layout and logs uncaught
   /// async errors.
   ///

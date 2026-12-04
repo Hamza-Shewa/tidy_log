@@ -1,3 +1,9 @@
+## 0.3.0
+
+### Added
+
+- `TidyLog.locate(details, {projectPackages})` returns where in your code the widget behind a Flutter error was created, as `(location: 'lib/app/home_page.dart:42:7', widget: 'Row')`: the same location the tidy layout prints for build, layout and paint errors. Other tools (bug reporters, overlays) can attach it to their own reports. `projectPackages` defaults to `TidyLog.projectPackages`. Returns null when no widget of yours is found, and never throws. Call it while the failing element is still mounted, for instance from `FlutterError.onError`.
+
 ## 0.2.2
 
 ### Changed
