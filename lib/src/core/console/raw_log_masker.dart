@@ -10,6 +10,10 @@ final _boxLine = RegExp(r'^[╔║╟╚]');
 /// A line that only closes maps and lists, which no secret does.
 final _closing = RegExp(r'^║[\s}\]),]*$');
 
+/// The edges of a box drawn with light lines, and what they stand for.
+const _edges = {'┌': '╔', '│': '║', '|': '║', '└': '╚'};
+final _lightEdge = RegExp('^(?:\\||[┌│└])');
+
 /// A key whose value starts on the next line: `token:`, `"token": {`,
 /// `"token": "`. Groups: 1 the key, 2 what opens the value, if anything.
 final _keyAtEnd = RegExp(r'^\s*(?:- )?"?([^\s":][^":]*?)"?\s*:\s*(["\[{]?)\s*$');
@@ -43,15 +47,19 @@ final class RawLogMasker {
   String apply(String line) {
     final logcat = LogcatLine.tryParse(line);
     final text = logcat?.message ?? line.replaceFirst(_dartPrefix, '');
-    final plain = stripAnsi(text);
+    final shown = stripAnsi(text);
+    final plain = shown.replaceFirstMapped(_lightEdge, (m) => _edges[m[0]]!);
+    // Such a box (`[DIO]`) does not wrap its rows: only a nested map or list
+    // can leave a secret open.
+    final wraps = plain == shown;
     // Lines that are not part of a box can turn up in the middle of one, so
     // they leave the open secret as it is.
     if (!_boxLine.hasMatch(plain)) return _redactor.apply(line);
 
     final source = logcat == null ? '' : '${logcat.tag}\u0000${logcat.pid}';
     final before = _before.putIfAbsent(source, _Context.new);
-    final continues = before.add(plain, _redactor);
-    final covered = '${line.substring(0, line.length - text.length)}${plain[0]} ${Redactor.mask}';
+    final continues = wraps && before.add(plain, _redactor);
+    final covered = '${line.substring(0, line.length - text.length)}${shown[0]} ${Redactor.mask}';
     final open = _open[source];
     if (open != null) {
       if (open.covers(plain)) {
@@ -64,19 +72,20 @@ final class RawLogMasker {
     if (continues && !_closing.hasMatch(plain)) return covered;
 
     final masked = _redactor.apply(line);
-    final opened = _opens(plain, changed: masked != line);
+    final opened = _opens(plain, changed: masked != line, wraps: wraps);
     if (opened != null) _open[source] = opened;
     return masked;
   }
 
-  _OpenSecret? _opens(String plain, {required bool changed}) {
+  _OpenSecret? _opens(String plain, {required bool changed, required bool wraps}) {
     final content = plain.substring(1);
     final key = _keyAtEnd.firstMatch(content);
     if (key != null && _redactor.isSensitiveKey(key[1]!)) {
+      if (!wraps) return key[2] == '{' || key[2] == '[' ? _OpenNested(_indent(plain)) : null;
       if (key[2] == '"') return const _OpenString();
       return plain.startsWith('╟') && key[2]!.isEmpty ? const _OpenBlock() : _OpenNested(_indent(plain));
     }
-    if (!changed) return null;
+    if (!changed || !wraps) return null;
     if (_quotes(plain).isOdd) return const _OpenString();
     // A table value, or a bare token: the lines under it can be its rest.
     final bare = !plain.contains('"') && !_keyed.hasMatch(content);
@@ -105,9 +114,15 @@ final class _Context {
     }
     final before = _lines.join();
     if (before.length > _maxLength) return true;
-    final continues = redactor.apply('$before$content') != '${redactor.apply(before)}${redactor.apply(content)}';
+    // Inside a JSON field the box indents the lines it wraps, so the indent
+    // can be what cuts a key in two.
+    final trimmed = content.trimLeft();
+    final continues = [
+      content,
+      trimmed,
+    ].any((c) => redactor.apply('$before$c') != '${redactor.apply(before)}${redactor.apply(c)}');
     if (!continues && _lines.length >= _keptLines) _lines = _lines.sublist(_lines.length - _keptLines + 1);
-    _lines.add(content);
+    _lines.add(continues ? trimmed : content);
     return continues;
   }
 }

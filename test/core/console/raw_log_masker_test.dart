@@ -124,4 +124,52 @@ void main() {
     expect(out.join('\n'), allOf(isNot(contains('x9')), isNot(contains('tail'))));
     expect(out.skip(out.length - 2), ['$_p╟ Accept: text/html', '$_p║ plain']);
   });
+
+  test('never shows a piece of a secret in a JSON field whose wrapped lines are indented', () {
+    const secret = 'Hunter2Zebra';
+    const indent = '         ';
+    final fields = <String Function(String)>[
+      (pad) => '"redirectUrl": "https://bank.example/cb?state=$pad&access_token=$secret&x=1"',
+      (pad) => '"data": "{\\"id\\":\\"$pad\\",\\"password\\":\\"$secret\\",\\"x\\":1}"',
+      (pad) => '"url": "https://bank.example/cb?state=$pad&access_token=${'x9' * 90}$secret&x=1"',
+      (pad) => '"text": "$pad password: $secret, the end"',
+    ];
+    for (final field in fields) {
+      for (var n = 1; n <= 90; n++) {
+        final text = field('d' * n);
+        final out = mask([
+          for (var i = 0; i < text.length; i += 80)
+            '$_p║$indent${text.substring(i, i + 80 < text.length ? i + 80 : text.length)}',
+        ]).map((l) => l.substring(_p.length + 1).trim()).join('|');
+        for (var i = 0; i + 3 <= secret.length; i++) {
+          expect(out, isNot(contains(secret.substring(i, i + 3))), reason: 'length $n: $out');
+        }
+      }
+    }
+  });
+
+  test('a secret nested in a [DIO] box is masked too', () {
+    final out = mask([
+      '$_p| [DIO] Response [code 200]: {',
+      '$_p|   "type": 2,',
+      '$_p|   "token": {',
+      '$_p|     "access": "abc123"',
+      '$_p|   }',
+      '$_p└------',
+    ]);
+    expect(out[1], '$_p|   "type": 2,');
+    expect(out[3], '$_p| $_mask');
+    expect(out.last, '$_p└------');
+  });
+
+  test('the other rows of a [DIO] box stay readable after a secret', () {
+    final lines = [
+      '$_p| {userId: 1, pin: 1234, type: 0}',
+      '$_p| Headers:',
+      '$_p| authorization: | user-agent: | content-type: application/json',
+      '$_p| [DIO] Error: SocketException: Connection refused',
+      '$_p| [DIO] Duration: 74991ms',
+    ];
+    expect(mask(lines), ['$_p| {userId: 1, pin: $_mask, type: 0}', ...lines.skip(1)]);
+  });
 }

@@ -398,6 +398,7 @@ void main() {
       'F/libc    (7): Fatal signal 11 (SIGSEGV), code 1',
       '*** *** *** *** *** *** *** *** *** *** *** *** *** *** *** ***',
       "Abort message: 'boom'",
+      'Page size: 16384 bytes',
       '45 total frames',
       'backtrace:',
       '      #00 pc 0001  libpay.so (crash+12)',
@@ -405,5 +406,17 @@ void main() {
       'flutter: hi',
     ], config: off);
     expect(squash(out).skip(1), ['INF my app log  · DEBUG', 'Error: the app could not be reinstalled', 'flutter: hi']);
+  });
+
+  test('a plain-text response keeps the lines after a secret', () {
+    final out = clean([
+      'I/flutter (3): ┌------',
+      'I/flutter (3): | [DIO] Request: GET http://h/a',
+      'I/flutter (3): | [DIO] Response [code 200]: line one pin: 7',
+      'I/flutter (3): | line two',
+      'I/flutter (3): └------',
+    ]).join('\n');
+    expect(out, isNot(contains('pin: 7')));
+    expect(out, contains('line two'));
   });
 }

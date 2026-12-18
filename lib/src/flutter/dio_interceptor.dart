@@ -48,7 +48,8 @@ final _failedRules = Expando<bool>('tidy_log.failedRule');
 /// using `handler.resolve`) never reaches this one, so it is reported as
 /// waiting too; pass `pendingAfter: null` to turn the report off. Under
 /// `flutter test` it is always off, because a widget test fails while a timer
-/// is still waiting.
+/// is still waiting; tests run with `--platform chrome` cannot tell, and need
+/// `pendingAfter: null`.
 ///
 /// Logging never changes the call: the request, response or error always
 /// goes on to the next handler as it came, even if logging it fails.

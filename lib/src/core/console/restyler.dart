@@ -204,9 +204,10 @@ final class Restyler {
     );
   }
 
-  /// [text] on one line when a secret in it spans several lines, so it is
-  /// masked as a whole; otherwise as it is.
+  /// JSON that came incomplete, on one line when a secret in it spans several,
+  /// so it is masked as a whole. Any other [text] as it is.
   String _wholeSecrets(String text) {
+    if (!text.startsWith('{') && !text.startsWith('[')) return text;
     final lines = text.split('\n');
     final joined = lines.join(' ');
     return _redactor.apply(joined) == lines.map(_redactor.apply).join(' ') ? text : joined;

@@ -168,7 +168,7 @@ TidyLog.configure(httpBodyLines: 60, httpBodyWidth: 400); // default: 14 lines o
 TidyLog.configure(httpHeaders: true);                // also print request and response headers, secrets masked
 ```
 
-A request with no answer after 10 seconds is logged once as a warning (`! no response yet after 10 s`), so a call that hangs is not missing from the log. Change the delay with `TidyDioInterceptor(pendingAfter: …)`, or pass `null` to turn it off. Turn it off if another interceptor answers calls itself (a cache using `handler.resolve`): tidy_log never sees those answers. Under `flutter test` it is always off, so no timer is left waiting.
+A request with no answer after 10 seconds is logged once as a warning (`! no response yet after 10 s`), so a call that hangs is not missing from the log. Change the delay with `TidyDioInterceptor(pendingAfter: …)`, or pass `null` to turn it off. Turn it off if another interceptor answers calls itself (a cache using `handler.resolve`): tidy_log never sees those answers. Under `flutter test` (except `--platform chrome`) it is always off, so no timer is left waiting.
 
 ### Response rules: "200, but it failed"
 

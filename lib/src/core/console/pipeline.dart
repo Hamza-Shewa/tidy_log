@@ -33,7 +33,7 @@ final _tombstoneStart = RegExp(r'^(?:\*\*\* ){15}\*\*\*$');
 /// the middle of one.
 final _tombstoneLine = RegExp(
   r'^(?:\s+\S|\*\*\* |--- |backtrace:|\d+ total frames|signal \d|pid: |uid: |tid: |memory (?:near|map)|open files|'
-  r'(?:Build fingerprint|Kernel Release|Revision|ABI|Timestamp|Process uptime|Executable|Cmdline|Abort message|'
+  r'(?:Build fingerprint|Kernel Release|Revision|ABI|Timestamp|Process uptime|Page size|Executable|Cmdline|Abort message|'
   r'Cause|Note|NOTE|Trace|ZygotePid|tagged_addr_ctrl|pac_enabled_keys|esr|log|Tombstone written to)\b)',
 );
 
