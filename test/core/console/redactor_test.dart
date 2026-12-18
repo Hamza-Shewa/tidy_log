@@ -42,6 +42,10 @@ void main() {
 
   test('a key inside another value is still found', () {
     expect(redactor.apply('Bad state: token: abc123'), 'Bad state: token: ••••••••');
+    expect(redactor.apply('Unexpected token: <html>'), 'Unexpected token: <html>', reason: 'a parser error');
+    expect(redactor.apply('Unexpected token: password=x1'), isNot(contains('x1')));
+    expect(redactor.apply('Invalid token: abc123'), isNot(contains('abc123')));
+    expect(redactor.apply('Unexpected token=abc123'), isNot(contains('abc123')));
     expect(redactor.apply('error: pin=1234 rejected'), 'error: pin=•••••••• rejected');
   });
 

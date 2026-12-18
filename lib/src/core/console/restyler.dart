@@ -12,10 +12,14 @@ final _dartFrame = RegExp(r'^#\d+\s');
 final _javaFrame = RegExp(r'^\s*at (.+)$');
 final _nav = RegExp(r'^from (\S+) (Pushed|Popped|Replaced|Removed) route: (\S+)$');
 final _engine = RegExp(r'^\[(IMPORTANT|ERROR|WARNING|INFO|VERBOSE):[^\]]*\]\s*(.*)$');
+
+/// Android's reports of hidden API use: many lines that differ only in the
+/// method they name.
+final _hiddenApi = RegExp(r'^hiddenapi: ');
 final _errorWords = RegExp(r'error|exception|fail', caseSensitive: false);
 
 /// The blank label used for plain Dart lines, so messages line up with `ERR `.
-const blankLabel = Span('    ');
+const blankLabel = Span.levelLabel('    ');
 
 /// Turns one [Block] of logcat lines into an [Entry].
 final class Restyler {
@@ -69,9 +73,15 @@ final class Restyler {
     return Entry(
       head: [level.labelSpan, Span(message, level.messageTone)],
       source: source,
-      similarKey: message.length >= 32 ? '${first.tag}|${level.name}|${message.substring(0, 32)}' : null,
+      similarKey: _mayFold(level, message) ? '${first.tag}|${level.name}|${message.substring(0, 32)}' : null,
     );
   }
+
+  /// Near-duplicates fold into a count, which loses how they differ. That is
+  /// fine for chatter, not for warnings and errors (`failed with code 401`,
+  /// then `… 500`).
+  static bool _mayFold(Level level, String message) =>
+      message.length >= 32 && (level.index < Level.warning.index || _hiddenApi.hasMatch(message));
 
   Entry _plain(Block block, String? source) {
     final first = block.first;
@@ -141,6 +151,8 @@ final class Restyler {
       source: source,
       details: [
         if (exception != null) [Span(exception, level.messageTone)],
+        for (final line in stack.extra)
+          if (line != header) [Span(line, level.messageTone)],
         [Span('at ', level.messageTone), ...javaFrameSpans(stack.frame, level.messageTone)],
         if (note.isNotEmpty) [Span('┊ $note', Tone.dim)],
       ],
@@ -170,7 +182,9 @@ final class Restyler {
         duration = RegExp(r'(\d+)').firstMatch(line)?[1];
       } else if (inHeaders) {
         inHeaders = false;
-      } else if (method != null && response == null && error == null) {
+      } else if (response != null || error != null) {
+        response = '${response ?? ''}\n$line'; // a response over several lines
+      } else if (method != null) {
         body.add(line);
       }
     }
@@ -184,6 +198,8 @@ final class Restyler {
       time: time,
       body: body.join(' '),
       response: response,
+      maxBodyLines: config.httpBodyLines,
+      maxLineWidth: config.httpBodyWidth,
       redact: _redactor.apply,
     );
   }

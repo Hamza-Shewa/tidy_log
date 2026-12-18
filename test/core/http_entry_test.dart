@@ -227,6 +227,40 @@ void main() {
       expect(resp.last, '          … 16 more lines');
     });
 
+    test('the body limits can be raised', () {
+      final lines = _plain.render(
+        httpEntry(
+          method: 'GET',
+          url: '/a',
+          status: 200,
+          response: {for (var i = 0; i < 30; i++) 'field$i': i == 0 ? 'x' * 300 : i},
+          maxBodyLines: 30,
+          maxLineWidth: 400,
+        ),
+      );
+      expect(lines, hasLength(31));
+      expect(lines[1], contains('x' * 300));
+    });
+
+    test('headers get their own sections, with secrets masked', () {
+      final lines = _plain.render(
+        httpEntry(
+          method: 'GET',
+          url: '/a',
+          status: 200,
+          headers: {'Authorization': 'Bearer abc123', 'Accept': 'text/html'},
+          responseHeaders: {
+            'set-cookie': ['sid=s3cret'],
+          },
+          redact: Redactor(TidyConfig.defaultRedactKeys).apply,
+        ),
+      );
+      final all = lines.join('\n');
+      expect(lines, containsAllInOrder([startsWith('    headers  Authorization: '), endsWith('Accept: text/html')]));
+      expect(all, contains('    resp headers  set-cookie: '));
+      expect(all, allOf(isNot(contains('abc123')), isNot(contains('s3cret'))));
+    });
+
     test('redact applies to the path, every body line, and tokens anywhere', () {
       const jwt = 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMDAxIn0.c2lnbmF0dXJl';
       final redactor = Redactor(TidyConfig.defaultRedactKeys);

@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import '../core.dart';
+import '../core/record_formatter.dart' show linesHidden;
 
 /// Returns a short, one-line text for [error], or null to fall back to the
 /// built-in descriptions and then `toString()`.
@@ -38,9 +39,9 @@ String? _custom(Object error) {
 String dioReason(DioException e) {
   final options = e.requestOptions;
   return switch (e.type) {
-    DioExceptionType.connectionTimeout => 'connect timeout${_seconds(options.connectTimeout)}',
-    DioExceptionType.sendTimeout => 'send timeout${_seconds(options.sendTimeout)}',
-    DioExceptionType.receiveTimeout => 'receive timeout${_seconds(options.receiveTimeout)}',
+    DioExceptionType.connectionTimeout => 'connect timeout${_limit(options.connectTimeout)}',
+    DioExceptionType.sendTimeout => 'send timeout${_limit(options.sendTimeout)}',
+    DioExceptionType.receiveTimeout => 'receive timeout${_limit(options.receiveTimeout)}',
     DioExceptionType.badCertificate => 'bad certificate',
     DioExceptionType.badResponse => 'bad response ${e.response?.statusCode ?? ''}'.trim(),
     DioExceptionType.cancel => 'cancelled',
@@ -71,20 +72,23 @@ String? _inner(Object? error) {
 String? _message(String? message) =>
     message == null || message.isEmpty || message == 'null' ? null : message.split('\n').first;
 
-String _seconds(Duration? d) {
-  if (d == null) return '';
+String _limit(Duration? d) => d == null ? '' : ' (${durationText(d)})';
+
+/// `10 s`, `1,500 ms`.
+String durationText(Duration d) {
   final ms = d.inMilliseconds;
-  return ms % 1000 == 0 ? ' (${ms ~/ 1000} s)' : ' (${thousands(ms)} ms)';
+  return ms % 1000 == 0 ? '${ms ~/ 1000} s' : '${thousands(ms)} ms';
 }
 
-/// The summary line and up to two hint lines; the rest of Flutter's
-/// explanation is the same every time and is left out.
+/// The summary line and up to two hint lines. The rest of Flutter's
+/// explanation is the same every time, so it is only counted.
 List<String> _flutter(FlutterError e) {
   final lines = [
     for (final l in '$e'.split('\n'))
       if (l.trim().isNotEmpty) stripRenderIds(l.trim()),
   ];
-  return lines.isEmpty ? ['FlutterError'] : lines.take(3).toList();
+  if (lines.isEmpty) return ['FlutterError'];
+  return [...lines.take(3), if (lines.length > 3) linesHidden(lines.length - 3)];
 }
 
 List<String> _platform(PlatformException e) {
@@ -94,6 +98,9 @@ List<String> _platform(PlatformException e) {
   return [
     'PlatformException(${e.code})${message == null || message.isEmpty ? '' : ': $message'}',
     if (e.details != null) 'details  ${e.details}',
+    // Lines of the Java text that are not in the message already.
+    for (final line in stack?.extra ?? const <String>[])
+      if (message == null || !message.contains(line)) line,
     if (stack != null) 'native at ${stack.frame}',
     if (note.isNotEmpty) '┊ $note',
   ];

@@ -14,7 +14,8 @@ enum Preset {
   all,
 }
 
-/// Tags hidden by the `quiet` preset. `*` matches any run of characters.
+/// Tags the `quiet` preset hides below warning level. `*` matches any run of
+/// characters.
 const quietTags = <String>[
   'WindowOnBackDispatcher',
   'InsetsController',
@@ -44,7 +45,8 @@ const quietTags = <String>[
   'DesktopExperienceFlags',
 ];
 
-/// Message patterns hidden by the `quiet` preset, whatever the tag.
+/// Message patterns the `quiet` preset hides below error level, whatever the
+/// tag.
 const quietMessages = <String>[
   r'avc: +(denied|granted)',
   r'^Compiler allocated',
@@ -74,12 +76,16 @@ final class TidyConfig {
     this.showTags = const [],
     this.hideMessages = const [],
     this.minNativeLevel = Level.debug,
+    this.nativeCrashes = true,
     this.projectPackages = const ['app'],
     this.redactKeys = defaultRedactKeys,
     this.color = true,
+    this.levelLabels = true,
     this.maxWidth = 160,
     this.rules = const [],
     this.httpRules = const [],
+    this.httpBodyLines = defaultMaxBodyLines,
+    this.httpBodyWidth = defaultMaxLineWidth,
   });
 
   static const defaultRedactKeys = <String>[
@@ -109,10 +115,18 @@ final class TidyConfig {
   final List<String> hideMessages;
   final Level minNativeLevel;
 
+  /// Whether native crash reports (`F/libc: Fatal signal …` and the tombstone
+  /// after it) are shown. Nothing else hides them, not even [hideTags].
+  final bool nativeCrashes;
+
   /// The first entry is the app package itself (`lib/…` paths).
   final List<String> projectPackages;
   final List<String> redactKeys;
   final bool color;
+
+  /// Whether lines start with their `DBG / INF / WRN / ERR` label. Output
+  /// without colours always has it, or the level would be lost.
+  final bool levelLabels;
 
   /// Head lines longer than this are shortened in the styled view.
   final int maxWidth;
@@ -122,6 +136,10 @@ final class TidyConfig {
   /// like `ResponseRule.field` does in the app. The first verdict wins.
   final List<FieldRule> httpRules;
 
+  /// How many lines of an HTTP body are shown, and how long each may be.
+  final int httpBodyLines;
+  final int httpBodyWidth;
+
   /// A copy with the given fields replaced.
   TidyConfig copyWith({
     Preset? preset,
@@ -129,24 +147,32 @@ final class TidyConfig {
     List<String>? showTags,
     List<String>? hideMessages,
     Level? minNativeLevel,
+    bool? nativeCrashes,
     List<String>? projectPackages,
     List<String>? redactKeys,
     bool? color,
+    bool? levelLabels,
     int? maxWidth,
     List<LabelRule>? rules,
     List<FieldRule>? httpRules,
+    int? httpBodyLines,
+    int? httpBodyWidth,
   }) => TidyConfig(
     preset: preset ?? this.preset,
     hideTags: hideTags ?? this.hideTags,
     showTags: showTags ?? this.showTags,
     hideMessages: hideMessages ?? this.hideMessages,
     minNativeLevel: minNativeLevel ?? this.minNativeLevel,
+    nativeCrashes: nativeCrashes ?? this.nativeCrashes,
     projectPackages: projectPackages ?? this.projectPackages,
     redactKeys: redactKeys ?? this.redactKeys,
     color: color ?? this.color,
+    levelLabels: levelLabels ?? this.levelLabels,
     maxWidth: maxWidth ?? this.maxWidth,
     rules: rules ?? this.rules,
     httpRules: httpRules ?? this.httpRules,
+    httpBodyLines: httpBodyLines ?? this.httpBodyLines,
+    httpBodyWidth: httpBodyWidth ?? this.httpBodyWidth,
   );
 
   /// Parses `tidy_log.yaml`. [appPackage] (the `name:` from pubspec.yaml) is
@@ -178,13 +204,17 @@ final class TidyConfig {
       showTags: settings.strings('show_tags') ?? const [],
       hideMessages: settings.patterns('hide_messages') ?? const [],
       minNativeLevel: settings.choice('min_native_level', Level.values, (l) => [l.name, l.label]) ?? Level.debug,
+      nativeCrashes: settings.boolean('native_crashes') ?? true,
       projectPackages: packages.isEmpty ? const ['app'] : packages,
       // `redact_keys:` with nothing after it turns masking off, as `[]` does.
       redactKeys: settings.has('redact_keys') ? (settings.strings('redact_keys') ?? const []) : defaultRedactKeys,
       color: color ?? fileColor ?? true,
-      maxWidth: settings.width('max_width') ?? 160,
+      levelLabels: settings.boolean('level_labels') ?? true,
+      maxWidth: settings.positive('max_width') ?? 160,
       rules: settings.list('rules', 'a list of rules, each with match, label and tone', _labelRule),
       httpRules: settings.list('http_rules', 'a list of rules', _httpRule),
+      httpBodyLines: settings.positive('http_body_lines') ?? defaultMaxBodyLines,
+      httpBodyWidth: settings.positive('http_body_width') ?? defaultMaxLineWidth,
     );
     if (settings.problems.isNotEmpty) throw FormatException(settings.problems.join('\n'));
     return config;
@@ -288,7 +318,7 @@ final class _Settings {
     return null;
   }
 
-  int? width(String key) {
+  int? positive(String key) {
     final value = _map[key];
     if (value == null) return null;
     if (value is int && value > 0) return value;

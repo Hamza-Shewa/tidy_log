@@ -7,7 +7,8 @@
 /// with it (`walletPin`, `smsOtp`, `softToken`, `refreshToken`,
 /// `newPassword`), so `pin` does not touch `pinning` or `pinCount`, and
 /// `token` does not touch `tokenExpiry`. JWTs are masked wherever they
-/// appear, with or without a key.
+/// appear, with or without a key. A parser's `Unexpected token: <` is not a
+/// secret: there `token` is a word of the message, not a key.
 ///
 /// The whole value is masked:
 /// - a quoted value up to its closing quote (`"p@ss, word!"`);
@@ -36,6 +37,8 @@ final class Redactor {
   static final _key = RegExp(
     r'''(?<![\w-])\\?["']?([A-Za-z][A-Za-z0-9_-]*(?:\[[A-Za-z0-9_-]*\])*)\\?["']?\s*([:=])\s*(\\?["']|)''',
   );
+
+  static final _unexpected = RegExp(r'\bunexpected $', caseSensitive: false);
 
   /// An authorization scheme in front of the credential.
   static final _scheme = RegExp(r'(Bearer|Basic|Token|Digest)\s+', caseSensitive: false);
@@ -76,7 +79,7 @@ final class Redactor {
     if (_keys.isNotEmpty) {
       var from = 0;
       for (final key in _key.allMatches(p)) {
-        if (key.start < from || !isSensitiveKey(key[1]!)) continue;
+        if (key.start < from || !isSensitiveKey(key[1]!) || _isParserToken(p, key)) continue;
         final start = key.end;
         final end = _valueEnd(p, start, equals: key[2] == '=', quote: key[3]!);
         if (end > start) {
@@ -118,6 +121,9 @@ final class Redactor {
     copyTo(p.length);
     return out.toString();
   }
+
+  static bool _isParserToken(String p, Match key) =>
+      key[2] == ':' && key[1]!.toLowerCase() == 'token' && _unexpected.hasMatch(p.substring(0, key.start));
 
   /// Where the value that starts at [start] ends (exclusive). Returns [start]
   /// when there is no value (`refreshToken: , …`, `authorization: | …`).

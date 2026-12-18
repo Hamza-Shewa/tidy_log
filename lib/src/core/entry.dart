@@ -29,10 +29,15 @@ enum Tone {
 
 /// A run of text with one tone.
 final class Span {
-  const Span(this.text, [this.tone = Tone.plain]);
+  const Span(this.text, [this.tone = Tone.plain]) : isLevelLabel = false;
+
+  /// The level column at the start of a head (`ERR `, or blanks for lines
+  /// without a level). A renderer with `levelLabels: false` leaves it out.
+  const Span.levelLabel(this.text, [this.tone = Tone.plain]) : isLevelLabel = true;
 
   final String text;
   final Tone tone;
+  final bool isLevelLabel;
 
   @override
   String toString() => text;

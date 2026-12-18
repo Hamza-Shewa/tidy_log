@@ -41,6 +41,27 @@ void main() {
     expect(printed, ['WRN careful', '    Bad state: x']);
   });
 
+  test('levelLabels: false prints the message alone, still in the colour of its level', () {
+    TidyLog.configure(levelLabels: false);
+    TidyLog.w('careful');
+    TidyLog.e('boom');
+    expect(printed, ['\x1B[0m\x1B[33mcareful\x1B[0m', '\x1B[0m\x1B[1;31mboom\x1B[0m']);
+  });
+
+  test('levelLabels: false keeps the label without colours, or the level would be lost', () {
+    TidyLog.configure(levelLabels: false, color: false);
+    TidyLog.w('careful');
+    expect(printed, ['WRN careful']);
+  });
+
+  test('reset brings the level labels back', () {
+    TidyLog.configure(levelLabels: false);
+    TidyLog.reset();
+    TidyLog.configure(enabled: true, printer: printed.add);
+    TidyLog.w('careful');
+    expect(printed.map(stripAnsi), ['WRN careful']);
+  });
+
   test('levels below minLevel and a disabled logger print nothing', () {
     TidyLog.configure(minLevel: Level.warning);
     TidyLog.d('debug');

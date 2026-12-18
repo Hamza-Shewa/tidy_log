@@ -46,6 +46,48 @@ void main() {
     );
   });
 
+  test('quiet preset never hides an error, and hides warnings only by message', () {
+    final quiet = NoiseFilter(TidyConfig());
+    expect(shows(quiet, 'E/Surface(1): queueBuffer failed'), isTrue);
+    expect(shows(quiet, 'W/HWUI(1): Failed to create image decoder'), isTrue);
+    expect(shows(quiet, 'D/HWUI(1): frame stats'), isFalse);
+    expect(shows(quiet, 'E/audit(1): avc:  denied  { read }'), isTrue);
+    expect(shows(quiet, 'W/System(1): A resource failed to call ZipFile.close.'), isFalse);
+  });
+
+  test('hide_tags and hide_messages hide errors too: the user asked for it', () {
+    final custom = NoiseFilter(TidyConfig(hideTags: const ['Noisy'], hideMessages: const ['^boring']));
+    expect(shows(custom, 'E/Noisy(1): failed'), isFalse);
+    expect(shows(custom, 'E/Other(1): boring failure'), isFalse);
+  });
+
+  group('native crashes', () {
+    const report = [
+      'F/libc    (1): Fatal signal 11 (SIGSEGV), code 1 (SEGV_MAPERR), fault addr 0x0',
+      'F/DEBUG   (9): signal 11 (SIGSEGV), code 1 (SEGV_MAPERR)',
+      'I/DEBUG   (9): backtrace:',
+    ];
+
+    test('are shown by default, whatever else is hidden', () {
+      for (final config in [
+        TidyConfig(),
+        TidyConfig(minNativeLevel: Level.fatal),
+        TidyConfig(hideTags: const ['libc', 'DEBUG'], hideMessages: const ['signal', 'backtrace']),
+      ]) {
+        expect(report.map((l) => shows(NoiseFilter(config), l)), [true, true, true]);
+      }
+    });
+
+    test('native_crashes: false hides them in every preset, and only them', () {
+      for (final preset in Preset.values) {
+        final off = NoiseFilter(TidyConfig(preset: preset, nativeCrashes: false, showTags: const ['libc']));
+        expect(report.map((l) => shows(off, l)), [false, false, false]);
+        expect(shows(off, 'E/AndroidRuntime(1): FATAL EXCEPTION: main'), isTrue);
+        expect(shows(off, 'W/libc(1): Unable to set property'), isTrue);
+      }
+    });
+  });
+
   test('all preset shows the same chatter', () {
     final all = NoiseFilter(TidyConfig(preset: Preset.all));
     expect(shows(all, 'D/WindowOnBackDispatcher(1): setTopOnBackInvokedCallback'), isTrue);

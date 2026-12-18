@@ -115,7 +115,26 @@ Caused by: java.io.IOException: decryption failed''';
     });
   });
 
-  test('an uncaught FlutterError keeps its summary and two hint lines, not the whole essay', () {
+  test('further lines of a Java error message are printed once, before the native frame', () {
+    const stacktrace = '''
+java.lang.IllegalStateException: Keystore entry missing
+Alias: wallet
+Reason: wiped
+	at dev.tidylog.sample.MainActivity.handle(MainActivity.kt:35)''';
+    TidyLog.e(
+      'Keystore failed',
+      error: PlatformException(code: 'error', message: 'Entry missing\nAlias: wallet', stacktrace: stacktrace),
+    );
+    expect(printed, [
+      'ERR Keystore failed',
+      '    PlatformException(error): Entry missing',
+      '    Alias: wallet',
+      '    Reason: wiped',
+      '    native at dev.tidylog.sample.MainActivity.handle(MainActivity.kt:35)',
+    ]);
+  });
+
+  test('an uncaught FlutterError keeps its summary and two hint lines, and counts the rest', () {
     final error = FlutterError.fromParts([
       ErrorSummary(
         'setState() called after dispose(): _LateSetStatePageState#1a2b3(lifecycle state: defunct, not mounted)',
@@ -136,6 +155,7 @@ Caused by: java.io.IOException: decryption failed''';
       'ERR setState() called after dispose(): _LateSetStatePageState(lifecycle state: defunct, not mounted)  · uncaught',
       '    This error happens if you call setState() on a State object for a widget that no longer appears in the widget tree.',
       '    The preferred solution is to cancel the timer or stop listening to the animation in the dispose() callback.',
+      '    ┊ … 2 more lines hidden',
     ]);
   });
 
@@ -148,6 +168,21 @@ Caused by: java.io.IOException: decryption failed''';
     TidyLog.configure(errorText: (e) => e is StateError ? 'state: ${e.message}' : null);
     expect(errorLine(StateError('no user')), '    state: no user');
     expect(errorLine(_dio(DioExceptionType.cancel)), '    DioException · cancelled', reason: 'null falls back');
+  });
+
+  test('every line of an error is printed, such as the text a FormatException failed on', () {
+    TidyLog.e('Bad reply', error: const FormatException('Unexpected character', '<html>oops</html>', 0));
+    expect(printed, [
+      'ERR Bad reply',
+      '    FormatException: Unexpected character (at character 1)',
+      '    <html>oops</html>',
+      '    ^',
+    ]);
+  });
+
+  test('every line of a multi-line error is redacted', () {
+    expect(errorLine(Exception('refused\npassword: hunter2')), '    Exception: refused');
+    expect(printed[2], '    password: ••••••••');
   });
 
   test('error text is redacted like the message', () {

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 import 'package:stack_trace/stack_trace.dart';
 import '../core.dart';
+import '../core/record_formatter.dart' show linesHidden;
 
 import 'error_text.dart';
 import 'tidy_log.dart';
@@ -36,9 +37,11 @@ FrameRef? locateWidget(FlutterErrorDetails details, List<String> packages) {
 
 /// Formats [FlutterErrorDetails] in the tidy layout.
 ///
-/// The first time a message is seen it prints the message, a few lines of
-/// explanation and where it happened. The same message again in a row prints
-/// one short `thrown again` line, which the wrapper then counts.
+/// An error prints its message, up to [maxNotes] lines of explanation (then
+/// how many more there were) and where it happened. The same error again in a
+/// row, with the same message from the same place, prints one short `thrown
+/// again` line, which the wrapper then counts. The same message from another
+/// place is another error and prints in full.
 ///
 /// Errors that Flutter reports only as a side effect of the one before (the
 /// dozen `RenderBox was not laid out` after an unbounded-height error) are
@@ -49,6 +52,10 @@ final class FlutterErrorFormatter {
 
   final Duration followOnWindow;
 
+  /// The most explanation lines printed under an error's message.
+  static const maxNotes = 8;
+
+  /// Message, location and trail of the last error printed in full.
   String? _last;
   Timer? _window;
   int _followOns = 0;
@@ -66,6 +73,9 @@ final class FlutterErrorFormatter {
     // Masked here, once, so no path below (`thrown again`, follow-on counts)
     // can print the raw text.
     final message = TidyLog.redact(stripRenderIds(lines.isEmpty ? 'Flutter error' : lines.first.trim()));
+    // A described error has already been shortened, and says so itself.
+    final limit = described == null ? maxNotes : lines.length;
+    final more = lines.skip(1).toList();
 
     if (_window != null && isFollowOnError(message)) {
       _followOns++;
@@ -75,13 +85,6 @@ final class FlutterErrorFormatter {
     }
     _flushFollowOns();
     _openWindow();
-
-    final source = details.library;
-    if (message == _last) {
-      TidyLog.emit(Entry(head: [Level.error.labelSpan, Span(message, Tone.error)], source: 'thrown again'));
-      return;
-    }
-    _last = message;
 
     final packages = TidyLog.projectPackages;
     var stack = details.stack == null
@@ -94,6 +97,14 @@ final class FlutterErrorFormatter {
       stack = TrimmedStack(location: widget, trail: stack.trail, hidden: stack.hidden);
     }
 
+    final error = [message, stack.location, ...stack.trail].join('\u0000');
+    if (error == _last) {
+      TidyLog.emit(Entry(head: [Level.error.labelSpan, Span(message, Tone.error)], source: 'thrown again'));
+      return;
+    }
+    _last = error;
+
+    final source = details.library;
     final context = _orNull(() => details.context?.toDescription());
     TidyLog.emit(
       formatRecord(
@@ -105,7 +116,8 @@ final class FlutterErrorFormatter {
         notes: [
           for (final note in [
             if (context != null && context.isNotEmpty) context,
-            for (final line in lines.skip(1).take(3)) stripRenderIds(line.trim()),
+            for (final line in more.take(limit)) stripRenderIds(line.trim()),
+            if (more.length > limit) linesHidden(more.length - limit),
           ])
             TidyLog.redact(note),
         ],

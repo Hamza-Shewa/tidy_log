@@ -96,6 +96,39 @@ void main() {
       expect(lastRun(), contains('BOOM password='));
     });
 
+    test('level_labels: false hides the labels in the console and keeps them in last_run.log', () async {
+      final process = FakeProcess();
+      final out = Capture();
+      final done = forward(process, out: out, config: TidyConfig(levelLabels: false));
+
+      process.out('E/Net(1): down\n');
+      process.exit(0);
+      expect(await done, 0);
+
+      expect('$out', contains('\x1B[31mdown\x1B[0m'));
+      expect('$out', isNot(contains('ERR')));
+      expect(lastRun(), contains('ERR down'));
+    });
+
+    test('last_run.raw.log keeps every line as it came, with only the secrets masked', () async {
+      final process = FakeProcess();
+      final done = forward(process);
+
+      const hidden = 'D/WindowOnBackDispatcher(1): setTopOnBackInvokedCallback';
+      process.out('$hidden\n$hidden\nI/flutter (1): password: hunter2\n');
+      process.out('[{"event":"app.progress","params":{}}]\n');
+      process.err('Error: boom\n');
+      process.exit(0);
+      await done;
+
+      final raw = const LineSplitter().convert(File('${tmp.path}/last_run.raw.log').readAsStringSync());
+      expect(raw.where((l) => l == hidden), hasLength(2));
+      expect(raw, contains('I/flutter (1): password: ••••••••'));
+      expect(raw, contains('Error: boom'));
+      expect(raw, hasLength(4), reason: 'the JSON for the IDE is not a log line');
+      expect(lastRun(), isNot(contains('WindowOnBackDispatcher')));
+    });
+
     test('stderr is masked, and copied into last_run.log', () async {
       final process = FakeProcess();
       final err = Capture();
@@ -164,6 +197,15 @@ void main() {
 
       expect('$out', contains('rule  type = 3 → error'));
       expect('$out', isNot(contains('\x1B[')));
+    });
+
+    test('rewrite hides the level labels when level_labels is false', () async {
+      final config = TidyConfig.fromYaml('level_labels: false\n');
+      final out = Capture();
+      final log = utf8.encode('W/Net(1): slow\n');
+      expect(await rewrite(config, plain: false, input: Stream.value(log), out: out), 0);
+      expect('$out', contains('\x1B[33mslow\x1B[0m'));
+      expect('$out', isNot(contains('WRN')));
     });
 
     test('only run and attach are tidied', () {

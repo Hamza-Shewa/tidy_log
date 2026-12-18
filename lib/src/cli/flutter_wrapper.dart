@@ -4,6 +4,7 @@ import 'dart:io';
 
 import '../core/console/config.dart';
 import '../core/console/pipeline.dart';
+import '../core/console/raw_log_masker.dart';
 import '../core/console/redactor.dart';
 import '../core/renderer.dart';
 import 'line_assembler.dart';
@@ -190,7 +191,11 @@ Future<int> rewrite(TidyConfig config, {required bool plain, Stream<List<int>>? 
   final router = OutputRouter(
     pipeline: pipeline,
     styled: console.writeln,
-    styledRenderer: Renderer(color: pipeline.config.color, maxWidth: _stdoutWidth(pipeline.config)),
+    styledRenderer: Renderer(
+      color: pipeline.config.color,
+      levelLabels: pipeline.config.levelLabels,
+      maxWidth: _stdoutWidth(pipeline.config),
+    ),
   );
   final redact = _safely(Redactor(config.redactKeys).apply);
   final lines = (input ?? stdin).transform(const Utf8Decoder(allowMalformed: true)).transform(const LineSplitter());
@@ -277,7 +282,10 @@ Future<int> _run(String flutter, List<String> args, TidyConfig config) async {
 /// as plain text, to `last_run.log` in [logDir] (`.dart_tool/tidy_log`). A
 /// partial line that has waited [partialDelay] for its newline is written
 /// as it came, so progress text and prompts show at once. stderr goes to
-/// [err] with secrets masked, and into `last_run.log` too. [onSignal] runs
+/// [err] with secrets masked, and into `last_run.log` too. Every line of both
+/// also goes to `last_run.raw.log` as it came, with only its secrets masked,
+/// so nothing the tidy output hides, folds or shortens is lost (flutter's
+/// JSON messages to the IDE are not log lines and stay out). [onSignal] runs
 /// before a SIGINT or SIGTERM is passed on; [watchSignals] and [newRouter]
 /// are for tests.
 Future<int> forwardProcess(
@@ -294,13 +302,29 @@ Future<int> forwardProcess(
 }) async {
   final console = out ?? stdout;
   final errors = err ?? stderr;
-  IOSink? copy;
-  try {
-    final dir = Directory(logDir ?? '${Directory.current.path}/.dart_tool/tidy_log')..createSync(recursive: true);
-    copy = File('${dir.path}/last_run.log').openWrite();
-  } on FileSystemException {
-    copy = null;
+  IOSink? openLog(String name) {
+    try {
+      final dir = Directory(logDir ?? '${Directory.current.path}/.dart_tool/tidy_log')..createSync(recursive: true);
+      return File('${dir.path}/$name').openWrite();
+    } on FileSystemException {
+      return null;
+    }
   }
+
+  final copy = openLog('last_run.log');
+  final raw = openLog('last_run.raw.log');
+  final rawMasker = RawLogMasker(config.redactKeys);
+  void rawLine(String line) {
+    if (raw == null || OutputRouter.isDaemonMessage(line)) return;
+    String masked;
+    try {
+      masked = rawMasker.apply(line);
+    } on Object {
+      masked = '(tidy_log: a line was left out, its secrets could not be masked)';
+    }
+    raw.writeln(masked);
+  }
+
   final redact = _safely(Redactor(config.redactKeys).apply);
   void copyLine(String line) => copy?.writeln(stripAnsi(redact(line)));
 
@@ -308,7 +332,11 @@ Future<int> forwardProcess(
     pipeline: ConsolePipeline(config),
     styled: console.writeln,
     plain: copy?.writeln,
-    styledRenderer: Renderer(color: config.color, maxWidth: out == null ? _stdoutWidth(config) : config.maxWidth),
+    styledRenderer: Renderer(
+      color: config.color,
+      levelLabels: config.levelLabels,
+      maxWidth: out == null ? _stdoutWidth(config) : config.maxWidth,
+    ),
   );
   Timer? idle;
   void idleFlush() {
@@ -327,6 +355,7 @@ Future<int> forwardProcess(
   final stdoutLines = LineAssembler(
     delay: partialDelay,
     onLine: (line, shown) {
+      rawLine(line);
       if (shown > 0) {
         // Its start already went out as it came: finish it the same way.
         console.writeln(redact(line.substring(shown)));
@@ -353,6 +382,7 @@ Future<int> forwardProcess(
   final stderrLines = LineAssembler(
     delay: partialDelay,
     onLine: (line, shown) {
+      rawLine(line);
       errors.writeln(redact(line.substring(shown)));
       copyLine(line);
     },
@@ -394,6 +424,8 @@ Future<int> forwardProcess(
   }
   await copy?.flush();
   await copy?.close();
+  await raw?.flush();
+  await raw?.close();
   await console.flush();
   return code;
 }

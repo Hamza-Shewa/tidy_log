@@ -64,6 +64,61 @@ void main() {
     expect(printed.skip(1), ['    body  name: passport', '          file: <file scan.png (3 bytes)>']);
   });
 
+  group('how much of a body is printed', () {
+    final body = jsonEncode({for (var i = 1; i <= 20; i++) 'f$i': 'v$i'});
+
+    test('is 14 lines by default, and the rest is counted', () async {
+      await dio(FakeAdapter(body: body)).get<Object?>('/a');
+      expect(printed, contains('          f14: v14'));
+      expect(printed.join('\n'), isNot(contains('f15')));
+      expect(printed.last, contains('6 more lines'));
+    });
+
+    test('follows httpBodyLines and httpBodyWidth', () async {
+      TidyLog.configure(httpBodyLines: 50, httpBodyWidth: 300);
+      final long = 'x' * 200;
+      await dio(
+        FakeAdapter(body: jsonEncode({'long': long, ...jsonDecode(body) as Map<String, Object?>})),
+      ).get<Object?>('/a');
+      expect(printed, contains('    resp  long: $long'));
+      expect(printed.last, '          f20: v20');
+    });
+
+    test('a limit below 1 counts as 1, and reset restores the defaults', () {
+      TidyLog.configure(httpBodyLines: 0, httpBodyWidth: -5);
+      expect((TidyLog.httpBodyLines, TidyLog.httpBodyWidth), (1, 1));
+      TidyLog.reset();
+      expect((TidyLog.httpBodyLines, TidyLog.httpBodyWidth, TidyLog.httpHeaders), (14, 110, false));
+    });
+  });
+
+  group('headers', () {
+    Future<void> send() => dio(
+      FakeAdapter(),
+    ).get<Object?>('/a', options: Options(headers: {'Authorization': 'Bearer abc123', 'X-Trace': 't-1'}));
+
+    test('are printed on request, with secrets masked', () async {
+      TidyLog.configure(httpHeaders: true);
+      await send();
+      final out = printed.join('\n');
+      expect(out, contains('X-Trace: t-1'));
+      expect(out, contains('Authorization: ••••••••'));
+      expect(out, isNot(contains('abc123')));
+      expect(printed, contains('    resp headers  content-type: application/json'));
+    });
+
+    test('stay out by default and when bodies are off', () async {
+      await send();
+      expect(printed.join('\n'), isNot(contains('X-Trace')));
+
+      printed.clear();
+      times = [DateTime(2026), DateTime(2026)];
+      TidyLog.configure(httpHeaders: true, httpBodies: HttpBodies.never);
+      await send();
+      expect(printed, hasLength(1));
+    });
+  });
+
   test('logBodies: false keeps bodies out of the log', () async {
     final client = Dio(BaseOptions(baseUrl: 'http://h'))
       ..httpClientAdapter = FakeAdapter(body: '{"secret":"x"}')

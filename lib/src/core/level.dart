@@ -40,5 +40,5 @@ enum Level {
   };
 
   /// The `ERR ` style label span (padded to a fixed width).
-  Span get labelSpan => Span('$label ', labelTone);
+  Span get labelSpan => Span.levelLabel('$label ', labelTone);
 }

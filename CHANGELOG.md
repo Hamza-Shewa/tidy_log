@@ -1,3 +1,26 @@
+## Unreleased
+
+### Added
+
+- The `DBG / INF / WRN / ERR` label at the start of each line can be hidden, leaving the level to the colour: `level_labels: false` in `tidy_log.yaml` for everything the runner prints, or `TidyLog.configure(levelLabels: false)` in the app. Labels stay on by default, and always show in output without colours.
+- `native_crashes` in `tidy_log.yaml` (default `true`) shows or hides native crash reports: `Fatal signal 11 (SIGSEGV)` and the tombstone after it.
+- Every run also writes `.dart_tool/tidy_log/last_run.raw.log`: every line as it came, hidden and folded ones included, with only the secrets masked.
+- `TidyDioInterceptor` logs a request that has no answer after 10 seconds (`pendingAfter`, `null` turns it off). A call that never finished used to be missing from the log.
+- The limits on HTTP bodies can be changed: `TidyLog.configure(httpBodyLines: …, httpBodyWidth: …)`, or `http_body_lines` and `http_body_width` in `tidy_log.yaml`. `TidyLog.configure(httpHeaders: true)` prints headers too.
+
+### Changed
+
+- The `quiet` preset hides its tags only below warning level, and its messages only below error level. It used to hide errors too, native crashes included.
+
+### Fixed
+
+- Two Flutter errors in a row with the same message but from different places both show their location. The second used to print only `thrown again`.
+- Native warnings and errors that start alike (`failed with code 401`, `failed with code 500`) are no longer folded into `+1 similar`.
+- `TidyLog.e(…, error: e)` prints every line of the error, such as the text a `FormatException` failed on.
+- Java traces show every `Caused by` and the further lines of a message, and a `[DIO]` response printed over several lines is kept whole.
+- Cut error explanations say how many lines are hidden.
+- The text after a parser's `Unexpected token:` is no longer masked as if it were a secret.
+
 ## 0.3.0
 
 ### Added

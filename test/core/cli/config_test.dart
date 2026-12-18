@@ -20,6 +20,11 @@ void main() {
       ]);
       expect(problems('max_width: 0\n'), ['tidy_log.yaml: max_width: expected a whole number above 0, such as 120']);
       expect(problems('color: "no"\n'), ['tidy_log.yaml: color: expected true or false']);
+      expect(problems('level_labels: "no"\n'), ['tidy_log.yaml: level_labels: expected true or false']);
+      expect(problems('native_crashes: 1\n'), ['tidy_log.yaml: native_crashes: expected true or false']);
+      expect(problems('http_body_lines: 0\n'), [
+        'tidy_log.yaml: http_body_lines: expected a whole number above 0, such as 120',
+      ]);
       expect(problems('preset: loud\n'), ['tidy_log.yaml: preset: expected one of quiet, all']);
       expect(problems('min_native_level: loud\n'), [
         'tidy_log.yaml: min_native_level: expected one of verbose, debug, info, warning, error, fatal',
@@ -74,6 +79,10 @@ hide_messages: ['^GC freed']
 min_native_level: WRN
 project_packages: [core_kit]
 color: false
+level_labels: false
+native_crashes: false
+http_body_lines: 40
+http_body_width: 300
 max_width: 120
 rules:
   - match: "^Svg"
@@ -88,11 +97,16 @@ rules:
       expect(config.minNativeLevel, Level.warning);
       expect(config.projectPackages, ['my_app', 'core_kit']);
       expect(config.color, isFalse);
+      expect(config.levelLabels, isFalse);
+      expect(config.nativeCrashes, isFalse);
+      expect((config.httpBodyLines, config.httpBodyWidth), (40, 300));
       expect(config.maxWidth, 120);
       expect(config.rules.map((r) => (r.pattern.pattern, r.label, r.tone)), [
         ('^Svg', 'SVG', Tone.warning),
         ('cache', 'LOG', Tone.accent),
       ]);
+      expect(TidyConfig.fromYaml(null).levelLabels, isTrue);
+      expect(TidyConfig.fromYaml(null).nativeCrashes, isTrue);
       expect(TidyConfig.fromYaml(null).redactKeys, TidyConfig.defaultRedactKeys);
       expect(TidyConfig.fromYaml('redact_keys:\n').redactKeys, isEmpty);
       expect(TidyConfig.fromYaml('hide_tags:\n').hideTags, isEmpty);
@@ -100,10 +114,15 @@ rules:
   });
 
   test('copyWith changes only what it is given, http_rules included', () {
-    final config = TidyConfig.fromYaml('max_width: 99\nhttp_rules:\n  - field: type\n    values: {1: success}\n');
+    final config = TidyConfig.fromYaml(
+      'max_width: 99\nlevel_labels: false\nnative_crashes: false\nhttp_body_lines: 40\nhttp_rules:\n  - field: type\n    values: {1: success}\n',
+    );
     final plain = config.copyWith(color: false);
     expect(plain.color, isFalse);
     expect(plain.maxWidth, 99);
+    expect(plain.levelLabels, isFalse);
+    expect(plain.nativeCrashes, isFalse);
+    expect(plain.httpBodyLines, 40);
     expect(plain.httpRules, same(config.httpRules));
     expect(plain.httpRules, hasLength(1));
     expect(plain.redactKeys, config.redactKeys);

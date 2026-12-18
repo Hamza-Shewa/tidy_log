@@ -1,4 +1,5 @@
 import 'entry.dart';
+import 'level.dart';
 
 const _esc = '\x1B[';
 const _reset = '\x1B[0m';
@@ -7,6 +8,14 @@ final _ansiPattern = RegExp(r'\x1B\[[0-9;]*m');
 /// The dim `· Tag` suffix this renderer writes, as found at the end of a
 /// pre-rendered line (`ESC[90m<padding>· Tag  ×3ESC[0m`).
 final _styledSuffix = RegExp(r'\x1B\[90m\s+·[^\x1B]*\x1B\[0m$');
+
+/// The level label at the start of a line the in-app logger styled
+/// (`ESC[0mESC[33mWRN ESC[0m`). Only its lines start with that reset.
+final _styledLabel = RegExp(
+  r'^\x1B\[0m\x1B\[[0-9;]+m(?:'
+  '${Level.values.map((l) => l.label).join('|')}'
+  r') \x1B\[0m',
+);
 
 /// Removes ANSI colour codes from [text].
 String stripAnsi(String text) => text.replaceAll(_ansiPattern, '');
@@ -21,16 +30,27 @@ bool startsWithAnsi(String text) => text.startsWith(_esc);
 /// `NO_COLOR`). [maxWidth] is the widest a line may be in the styled view
 /// (the terminal width when known): longer lines are shortened, keeping the
 /// `· Tag` suffix visible, instead of wrapping. The plain copy always keeps
-/// the full text.
+/// the full text. [levelLabels] false leaves out the `ERR ` column, also on
+/// lines the in-app logger already styled; it needs [color], because without
+/// colours the label is all that shows the level.
 final class Renderer {
-  const Renderer({this.color = true, bool? includeSource, this.maxWidth, this.suffixColumn = 72})
-    : includeSource = includeSource ?? color;
+  const Renderer({
+    this.color = true,
+    bool? includeSource,
+    bool levelLabels = true,
+    this.maxWidth,
+    this.suffixColumn = 72,
+  }) : includeSource = includeSource ?? color,
+       levelLabels = levelLabels || !color;
 
   final bool color;
 
   /// Whether the dim `· Tag` suffix is written. Off by default in plain mode,
   /// so the clean copy has no native tags.
   final bool includeSource;
+
+  /// Whether the `DBG / INF / WRN / ERR` label is written.
+  final bool levelLabels;
   final int? maxWidth;
   final int suffixColumn;
 
@@ -53,7 +73,8 @@ final class Renderer {
 
   List<String> render(Entry entry) {
     if (entry.preRendered) {
-      final text = entry.head.join();
+      final raw = entry.head.join();
+      final text = levelLabels ? raw : _withoutLabel(raw);
       final line = color ? text : stripAnsi(includeSource ? text : text.replaceFirst(_styledSuffix, ''));
       return [if (entry.repeat > 1) '$line${_paint(' ×${entry.repeat}', Tone.dim)}' else line];
     }
@@ -62,7 +83,8 @@ final class Renderer {
       if (entry.repeat > 1) '×${entry.repeat}',
     ].join('  ');
     final limit = maxWidth;
-    final head = _truncate(entry.head, limit == null ? null : (tail.isEmpty ? limit : limit - tail.length - 2));
+    final spans = levelLabels ? entry.head : [...entry.head.where((s) => !s.isLevelLabel)];
+    final head = _truncate(spans, limit == null ? null : (tail.isEmpty ? limit : limit - tail.length - 2));
     final buffer = StringBuffer();
     for (final span in head) {
       buffer.write(_paint(span.text, span.tone));
@@ -82,6 +104,18 @@ final class Renderer {
         ].map((s) => _paint(s.text, s.tone)).join().trimRight(),
       if (entry.similar > 0) _paint('    ↳ +${entry.similar} similar', Tone.dim),
     ];
+  }
+
+  /// Drops the label of a line the in-app logger styled. The room it took
+  /// goes before the `· Tag` suffix, so tags stay in their column.
+  static String _withoutLabel(String line) {
+    final label = _styledLabel.firstMatch(line);
+    if (label == null) return line;
+    final room = ' ' * stripAnsi(label[0]!).length;
+    return '$_reset${line.substring(label.end)}'.replaceFirstMapped(
+      _styledSuffix,
+      (m) => m[0]!.replaceFirst('·', '$room·'),
+    );
   }
 
   List<Span> _truncate(List<Span> spans, int? max) {
