@@ -2,6 +2,7 @@ import 'entry.dart';
 import 'record_formatter.dart' show framesHidden;
 
 final _javaFrame = RegExp(r'^\s*at (.+)$');
+final _moreFrames = RegExp(r'^\.\.\. \d+ (?:more|common frames omitted)$');
 final _exception = RegExp(r'^\s*(?:([A-Za-z_$][\w$]*\.)+)?([A-Z][\w$]*(?:Exception|Error|Throwable))\b(.*)$');
 
 /// Java and Android frames that are rarely where the problem is.
@@ -25,9 +26,15 @@ String shortJavaException(String text) {
 
 /// A Java or Kotlin stack trace reduced to what the console shows: the first
 /// frame outside the Android and Java SDKs, how many frames were left out,
-/// and the last `Caused by`.
+/// every `Caused by`, and the lines that are none of these.
 final class JavaStack {
-  const JavaStack._({required this.exception, required this.frame, required this.frameCount, required this.cause});
+  const JavaStack._({
+    required this.exception,
+    required this.frame,
+    required this.frameCount,
+    required this.causes,
+    required this.extra,
+  });
 
   /// The first exception line, shortened (`IllegalStateException: …`).
   final String? exception;
@@ -37,13 +44,23 @@ final class JavaStack {
   final String frame;
   final int frameCount;
 
-  /// The last `Caused by:` exception, shortened.
-  final String? cause;
+  /// Every `Caused by:` exception, shortened, the root cause last.
+  final List<String> causes;
+
+  /// The root cause.
+  String? get cause => causes.lastOrNull;
+
+  /// Other lines of the trace: the rest of a message that spans several
+  /// lines, `Suppressed: …`.
+  final List<String> extra;
 
   /// `… 14 frames hidden · caused by IOException: decryption failed`, or an
-  /// empty string when there is nothing to add.
-  String get note =>
-      [if (frameCount > 1) '… ${framesHidden(frameCount - 1)}', if (cause != null) 'caused by $cause'].join(' · ');
+  /// empty string when there is nothing to add. Several causes are joined as
+  /// `caused by A: x → B: y`.
+  String get note => [
+    if (frameCount > 1) '… ${framesHidden(frameCount - 1)}',
+    if (causes.isNotEmpty) 'caused by ${causes.join(' → ')}',
+  ].join(' · ');
 }
 
 /// Parses the lines of a Java stack trace. Returns null when no line is a
@@ -61,7 +78,16 @@ JavaStack? parseJavaStack(Iterable<String> lines) {
     exception: exception.isEmpty ? null : shortJavaException(exception),
     frame: frames.firstWhere((f) => !javaSdkPrefixes.any(f.startsWith), orElse: () => frames.first),
     frameCount: frames.length,
-    cause: causes.lastOrNull,
+    causes: causes,
+    extra: [
+      for (final l in trimmed)
+        if (l.isNotEmpty &&
+            l != exception &&
+            !l.startsWith('Caused by: ') &&
+            !_javaFrame.hasMatch(l) &&
+            !_moreFrames.hasMatch(l))
+          l,
+    ],
   );
 }
 

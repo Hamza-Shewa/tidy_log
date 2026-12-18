@@ -38,7 +38,11 @@ HttpOutcome httpOutcome({int? status, String? error}) => switch (status) {
 /// [body] and [response] are data (maps, lists, JSON text, other text),
 /// shown one field per line. [bodyLines] and [responseLines] are already
 /// laid out (for example from another logger's output). Every line, the
-/// path included, goes through [redact].
+/// path included, goes through [redact]. A body shows at most [maxBodyLines]
+/// lines, and a line at most [maxLineWidth] characters; what is left out is
+/// counted or marked with `…`.
+///
+/// [headers] and [responseHeaders], when given, get sections of their own.
 ///
 /// A key that [redact] masks (in `key: x`) is masked as a whole wherever it
 /// appears: in the URL query, where the raw value is masked before anything
@@ -59,6 +63,10 @@ Entry httpEntry({
   Object? response,
   List<String>? bodyLines,
   List<String>? responseLines,
+  Object? headers,
+  Object? responseHeaders,
+  int maxBodyLines = defaultMaxBodyLines,
+  int maxLineWidth = defaultMaxLineWidth,
   HttpOutcome? outcome,
   String? verdict,
   String? rule,
@@ -76,6 +84,9 @@ Entry httpEntry({
   // errors the API reports itself (for example `type: 2` on a 200).
   final server = error == null && status != null && status >= 500 && effective == HttpOutcome.error;
   final mark = error != null ? null : _mark(outcome, server: server);
+
+  List<List<Span>> section(String label, List<String> lines) =>
+      _section(label, lines, r, maxLines: maxBodyLines, maxWidth: maxLineWidth);
 
   final reason = error ?? (verdict == null || verdict.isEmpty ? null : verdict);
   return Entry(
@@ -104,14 +115,16 @@ Entry httpEntry({
       if (host.isNotEmpty) Span('  $host', Tone.dim),
     ],
     details: [
-      if (reason != null) _reasonLine(error != null ? HttpOutcome.error : effective, r(reason), server: server),
+      if (reason != null)
+        _reasonLine(error != null ? HttpOutcome.error : effective, r(reason), server: server, maxWidth: maxLineWidth),
       if (rule != null && (effective == HttpOutcome.warning || effective == HttpOutcome.error))
         [const Span('rule  ', Tone.dim), Span(r(rule), Tone.secondary)],
-      ..._section('body', bodyLines != null ? _maskNested(bodyLines, secret) : dataLines(body, secret: secret), r),
-      ..._section(
+      ...section('headers', dataLines(headers, secret: secret)),
+      ...section('body', bodyLines != null ? _maskNested(bodyLines, secret) : dataLines(body, secret: secret)),
+      ...section('resp headers', dataLines(responseHeaders, secret: secret)),
+      ...section(
         'resp',
         responseLines != null ? _maskNested(responseLines, secret) : dataLines(response, secret: secret),
-        r,
       ),
     ],
   );
@@ -120,8 +133,10 @@ Entry httpEntry({
 const _methodWidth = 7;
 const _pathWidth = 46;
 const _durationWidth = 9;
-const _maxBodyLines = 14;
-const _maxLineWidth = 110;
+
+/// How many lines of a body are shown by default, and how long each may be.
+const defaultMaxBodyLines = 14;
+const defaultMaxLineWidth = 110;
 
 String _same(String text) => text;
 
@@ -143,8 +158,8 @@ Span? _mark(HttpOutcome? outcome, {required bool server}) => switch (outcome) {
   _ => null,
 };
 
-List<Span> _reasonLine(HttpOutcome outcome, String reason, {required bool server}) {
-  final text = cap(reason.replaceAll(RegExp(r'\s*\n\s*'), ' '), _maxLineWidth);
+List<Span> _reasonLine(HttpOutcome outcome, String reason, {required bool server, required int maxWidth}) {
+  final text = cap(reason.replaceAll(RegExp(r'\s*\n\s*'), ' '), maxWidth);
   return switch (outcome) {
     HttpOutcome.error => [Span('✕ $text', server ? Tone.serverError : Tone.error)],
     HttpOutcome.warning => [Span('! $text', Tone.warning)],
@@ -153,13 +168,19 @@ List<Span> _reasonLine(HttpOutcome outcome, String reason, {required bool server
 }
 
 /// `body  first line` then the other lines aligned under it, at most
-/// [_maxBodyLines], each at most [_maxLineWidth] characters.
-List<List<Span>> _section(String label, List<String> lines, String Function(String) redact) {
+/// [maxLines], each at most [maxWidth] characters.
+List<List<Span>> _section(
+  String label,
+  List<String> lines,
+  String Function(String) redact, {
+  required int maxLines,
+  required int maxWidth,
+}) {
   if (lines.isEmpty) return const [];
-  final shown = lines.take(_maxBodyLines).toList();
+  final shown = lines.take(maxLines).toList();
   return [
     for (var i = 0; i < shown.length; i++)
-      [Span(i == 0 ? '$label  ' : ' ' * (label.length + 2), Tone.dim), Span(cap(redact(shown[i]), _maxLineWidth))],
+      [Span(i == 0 ? '$label  ' : ' ' * (label.length + 2), Tone.dim), Span(cap(redact(shown[i]), maxWidth))],
     if (lines.length > shown.length)
       [Span('${' ' * (label.length + 2)}… ${lines.length - shown.length} more lines', Tone.dim)],
   ];

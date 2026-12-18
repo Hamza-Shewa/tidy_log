@@ -14,7 +14,13 @@ import '../core/renderer.dart';
 /// A `base` class so tests can stand in a router that fails.
 base class OutputRouter {
   OutputRouter({required this.pipeline, required this.styled, this.plain, Renderer? styledRenderer})
-    : _styledRenderer = styledRenderer ?? Renderer(color: pipeline.config.color, maxWidth: pipeline.config.maxWidth),
+    : _styledRenderer =
+          styledRenderer ??
+          Renderer(
+            color: pipeline.config.color,
+            levelLabels: pipeline.config.levelLabels,
+            maxWidth: pipeline.config.maxWidth,
+          ),
       _plainRenderer = const Renderer(color: false);
 
   final ConsolePipeline pipeline;

@@ -15,6 +15,14 @@ final class LogcatLine {
   /// Lines printed by Dart code (`print`, `debugPrint`).
   bool get isDart => tag == 'flutter';
 
+  /// The tombstone of a crashed process. The system's crash dumper prints it,
+  /// so its pid is not the app's.
+  bool get isCrashDump => tag == 'DEBUG' && level == Level.fatal;
+
+  /// Part of a native crash report: `F/libc: Fatal signal 11 (SIGSEGV)` or a
+  /// line of the tombstone after it. The Flutter tool forwards the same lines.
+  bool get isNativeCrash => tag == 'libc' && level == Level.fatal || isCrashDump;
+
   /// Same tag, pid and level, so the two lines can belong to one block.
   bool sameSource(LogcatLine other) => tag == other.tag && pid == other.pid && level == other.level;
 

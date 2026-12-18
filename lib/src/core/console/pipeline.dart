@@ -15,8 +15,34 @@ import 'restyler.dart';
 
 final _boxStart = RegExp(r'^══╡ EXCEPTION CAUGHT BY (.+?) ╞═*$');
 final _boxEnd = RegExp(r'^═{20,}$');
+final _dartFrame = RegExp(r'^#\d+\s');
+
+/// Lines of an error box that say nothing themselves: its end, and the text
+/// around the stack.
+final _boxFiller = RegExp(
+  r'^(?:═{20,}$|When the exception was thrown, this was the stack|<asynchronous suspension>|\(elided )',
+);
 final _again = RegExp(r'^Another exception was thrown: (.*)$');
 final _restarted = RegExp(r'^(Restarted application|Reloaded \d+(?: of \d+)? librar(?:y|ies)) in ([\d,]+)\s?ms\b');
+
+/// The first line of a tombstone. While an app crashes the Flutter tool prints
+/// the dumper's lines without their `F/DEBUG(pid): ` prefix.
+final _tombstoneStart = RegExp(r'^(?:\*\*\* ){15}\*\*\*$');
+
+/// What the lines of a tombstone look like. Anything else is shown, even in
+/// the middle of one.
+final _tombstoneLine = RegExp(
+  r'^(?:\s+\S|\*\*\* |--- |backtrace:|\d+ total frames|signal \d|pid: |uid: |tid: |memory (?:near|map)|open files|'
+  r'(?:Build fingerprint|Kernel Release|Revision|ABI|Timestamp|Process uptime|Page size|Executable|Cmdline|Abort message|'
+  r'Cause|Note|NOTE|Trace|ZygotePid|tagged_addr_ctrl|pac_enabled_keys|esr|log|Tombstone written to)\b)',
+);
+
+/// The last line of a tombstone, then what can follow one that was cut off:
+/// a blank line or the Flutter tool's own messages.
+final _tombstoneEnd = RegExp(r'^Tombstone written to: ');
+final _afterTombstone = RegExp(
+  r'^(?:\s*$|Lost connection to device|Application finished|Launching |Performing hot |Restarted |Reloaded )',
+);
 final _sourceLocation = RegExp(r'((?:package:|file://)\S+?\.dart|lib/\S+?\.dart):(\d+):(\d+)');
 
 /// The whole cleaner: feed it the Flutter tool's text output line by line,
@@ -36,7 +62,12 @@ final class ConsolePipeline {
       _redactor = Redactor(config.redactKeys),
       _restyler = Restyler(config),
       _folder = BlockFolder(clock: clock),
-      _http = PrettyHttpPairer(redact: Redactor(config.redactKeys).apply, rules: config.httpRules);
+      _http = PrettyHttpPairer(
+        redact: Redactor(config.redactKeys).apply,
+        rules: config.httpRules,
+        maxBodyLines: config.httpBodyLines,
+        maxLineWidth: config.httpBodyWidth,
+      );
 
   final TidyConfig config;
   final NoiseFilter _filter;
@@ -49,6 +80,7 @@ final class ConsolePipeline {
   int? _currentPid;
   List<String>? _box;
   String? _boxCaughtBy;
+  bool _inTombstone = false;
 
   List<Entry> add(String line) {
     final out = <Entry>[];
@@ -67,11 +99,15 @@ final class ConsolePipeline {
         _boxCaughtBy = start[1];
         return out;
       }
+      if (_isTombstone(line) && !config.nativeCrashes) return out;
       out.addAll(_emit(_rawLine(line)));
       return out;
     }
+    _inTombstone = false;
 
-    final isNewProcess = _seenPids.add(logcat.pid);
+    // The tombstone of a crash comes from the system's crash dumper, not from
+    // a newly started app.
+    final isNewProcess = !logcat.isCrashDump && _seenPids.add(logcat.pid);
     if (!_filter.shows(logcat)) {
       if (isNewProcess) out.addAll([..._closeBlocks(_folder.flush()), ..._newProcess(logcat.pid)]);
       return out;
@@ -144,13 +180,24 @@ final class ConsolePipeline {
       final line = entry.head.map((s) => s.text).join();
       return isTidyLogLine(line) ? entry : Entry.raw(_redactor.apply(line));
     }
-    List<Span> map(List<Span> spans) => [for (final s in spans) Span(_redactor.apply(s.text), s.tone)];
+    List<Span> map(List<Span> spans) => [
+      for (final s in spans) s.isLevelLabel ? s : Span(_redactor.apply(s.text), s.tone),
+    ];
     return Entry(
       head: map(entry.head),
       source: entry.source,
       details: [for (final d in entry.details) map(d)],
       similarKey: entry.similarKey,
     );
+  }
+
+  /// Whether [line], which has no logcat prefix, belongs to a tombstone.
+  bool _isTombstone(String line) {
+    if (_tombstoneStart.hasMatch(line)) return _inTombstone = true;
+    if (!_inTombstone) return false;
+    if (_afterTombstone.hasMatch(line)) return _inTombstone = false;
+    _inTombstone = !_tombstoneEnd.hasMatch(line);
+    return _tombstoneLine.hasMatch(line);
   }
 
   Entry _rawLine(String line) {
@@ -184,18 +231,12 @@ final class ConsolePipeline {
 
     final thrown = lines.indexWhere((l) => l.startsWith('The following '));
     final body = lines.skip(thrown + 1).toList();
-    final message = body.firstWhere((l) => l.trim().isNotEmpty, orElse: () => 'Flutter error').trim();
-    final notes = body
-        .skip(body.indexOf(message) + 1)
-        .takeWhile((l) => l.trim().isNotEmpty)
-        .take(4)
-        .map((l) => l.trim())
-        .toList();
+    final messageAt = body.indexWhere((l) => l.trim().isNotEmpty);
+    final message = messageAt < 0 ? 'Flutter error' : body[messageAt].trim();
+    // The paragraph the message starts; the paragraphs after it are counted.
+    final notes = body.skip(messageAt + 1).takeWhile((l) => l.trim().isNotEmpty).map((l) => l.trim()).toList();
 
-    var stack = trimStackText(
-      lines.where((l) => RegExp(r'^#\d+\s').hasMatch(l)).join('\n'),
-      projectPackages: config.projectPackages,
-    );
+    var stack = trimStackText(lines.where(_dartFrame.hasMatch).join('\n'), projectPackages: config.projectPackages);
     final widgetAt = lines.indexWhere((l) => l.contains('relevant error-causing widget was'));
     final located = (widgetAt >= 0 ? lines.skip(widgetAt) : lines)
         .map(_sourceLocation.firstMatch)
@@ -213,13 +254,22 @@ final class ConsolePipeline {
       );
     }
 
+    // The widget's two lines are shown as the location.
+    final widgetShown = located != null && widgetAt >= 0;
+    var left = 0;
+    for (var i = thrown + 1 + messageAt + 1 + notes.length; i < lines.length; i++) {
+      if (lines[i].trim().isEmpty || _dartFrame.hasMatch(lines[i]) || _boxFiller.hasMatch(lines[i])) continue;
+      if (widgetShown && (i == widgetAt || i == widgetAt + 1)) continue;
+      left++;
+    }
+
     return Entry(
       head: [Level.error.labelSpan, Span(message, Tone.errorBold)],
       source: 'caught by $caughtBy'.toLowerCase(),
       details: [
         for (final note in notes) [Span(note, Tone.secondary)],
         ...stackDetails(stack, Level.error),
-        if (stack.location == null) [Span('┊ … ${lines.length} lines hidden', Tone.dim)],
+        if (left > 0) [Span(linesHidden(left), Tone.dim)],
       ],
     );
   }

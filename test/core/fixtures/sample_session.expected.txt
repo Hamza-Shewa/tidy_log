@@ -4,6 +4,7 @@ INF Using the Impeller rendering backend (OpenGLES).
 DBG Attaching Geolocator to activity
 INF hiddenapi: Accessing hidden method Landroid/view/accessibility/AccessibilityNodeInfo;->getSourceNodeId()J (runtime_flags=0, domain=platform, api=unsupported,test-api) from Lio/flutter/view/AccessibilityViewEmbedder$ReflectionAccessors; (domain=app, TargetSdkVersion=37) using reflection: allowed
     ↳ +1 similar
+WRN Requested context is a non-UI Context. Creating a UI-Context with display: 0. Context: Context=android.app.Application@a841205, of which baseContext=android.app.ContextImpl@925d41a
 DBG Sending viewport metrics to the engine.
 Syncing files to device sdk gphone16k arm64...                     192ms
 
@@ -27,7 +28,8 @@ ERR ListTile background color or ink splashes may be invisible.
     background and ink splashes on the nearest Material ancestor, this DecoratedBox will hide those
     effects.
     To fix this, wrap the ListTile in its own Material widget, or remove the background color from the
-    ┊ … 13 lines hidden
+    intermediate DecoratedBox.
+    ┊ … 4 more lines hidden
 
 ERR ListTile background color or ink splashes may be invisible.  ×4
 ──────── app started · pid 31800 ────────

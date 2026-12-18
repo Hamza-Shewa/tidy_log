@@ -169,11 +169,19 @@ final class PrettyHttpPairer {
   /// console, so a long token cannot push the rest of a body out of view.
   /// [rules] judge each response by its body (`http_rules` in
   /// `tidy_log.yaml`); the first verdict wins.
-  PrettyHttpPairer({String Function(String)? redact, this.rules = const []}) : _redact = redact ?? _same;
+  /// [maxBodyLines] and [maxLineWidth] limit the bodies, as in [httpEntry].
+  PrettyHttpPairer({
+    String Function(String)? redact,
+    this.rules = const [],
+    this.maxBodyLines = defaultMaxBodyLines,
+    this.maxLineWidth = defaultMaxLineWidth,
+  }) : _redact = redact ?? _same;
 
   static String _same(String text) => text;
   final String Function(String) _redact;
   final List<FieldRule> rules;
+  final int maxBodyLines;
+  final int maxLineWidth;
   final _open = <String, List<PrettyBox>>{};
 
   List<Entry> add(PrettyBox box) {
@@ -194,6 +202,8 @@ final class PrettyHttpPairer {
             rule: verdict?.rule,
             bodyLines: request?.body ?? const [],
             responseLines: box.body,
+            maxBodyLines: maxBodyLines,
+            maxLineWidth: maxLineWidth,
             redact: _redact,
           ),
         ];
@@ -210,6 +220,8 @@ final class PrettyHttpPairer {
               url: request.url ?? '',
               error: error,
               bodyLines: request.body,
+              maxBodyLines: maxBodyLines,
+              maxLineWidth: maxLineWidth,
               redact: _redact,
             ),
           ];
@@ -229,6 +241,8 @@ final class PrettyHttpPairer {
           url: request.url ?? '',
           verdict: 'no response logged',
           bodyLines: request.body,
+          maxBodyLines: maxBodyLines,
+          maxLineWidth: maxLineWidth,
           redact: _redact,
         ),
     ];

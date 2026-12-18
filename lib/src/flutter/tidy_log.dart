@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart';
 import '../core.dart';
 
@@ -45,10 +47,14 @@ abstract final class TidyLog {
   static var _minLevel = Level.debug;
   static var _enabled = kDebugMode;
   static var _color = true;
+  static var _levelLabels = true;
   static LinePrinter _printer = _defaultPrinter;
   static var _redactor = Redactor(TidyConfig.defaultRedactKeys);
   static FlutterErrorFormatter? _errorFormatter;
   static var _httpBodies = HttpBodies.always;
+  static var _httpBodyLines = defaultMaxBodyLines;
+  static var _httpBodyWidth = defaultMaxLineWidth;
+  static var _httpHeaders = false;
   static var _httpRules = const <ResponseRule>[];
 
   /// The `keepStructuredErrors` the hooks were installed with; null until
@@ -60,6 +66,10 @@ abstract final class TidyLog {
   /// [projectPackages] lists your own packages; the first one is the app and
   /// its paths print as `lib/…`. Frames from these packages lead stack traces.
   ///
+  /// [levelLabels] false hides the `DBG / INF / WRN / ERR` label at the start
+  /// of each line and leaves the level to the colour. With [color] off the
+  /// label stays, because nothing else would show the level.
+  ///
   /// [errorText] gives your own error types a short one-line description
   /// (return null to fall back). DioException and PlatformException already
   /// have one.
@@ -67,26 +77,40 @@ abstract final class TidyLog {
   /// [httpBodies] decides which HTTP calls print their body and response
   /// (default: all of them). [httpRules] classify responses by their body for
   /// every [TidyDioInterceptor] that has no rules of its own.
+  ///
+  /// A body or response prints at most [httpBodyLines] lines (default 14) of
+  /// at most [httpBodyWidth] characters (default 110), and says how many lines
+  /// were left out; raise them to see more. Values below 1 count as 1.
+  /// [httpHeaders] true also prints the request and response headers, for the
+  /// calls whose bodies are printed, with the values of [redactKeys] masked.
   static void configure({
     List<String>? projectPackages,
     Level? minLevel,
     bool? enabled,
     bool? color,
+    bool? levelLabels,
     List<String>? redactKeys,
     LinePrinter? printer,
     ErrorText? errorText,
     HttpBodies? httpBodies,
     List<ResponseRule>? httpRules,
+    int? httpBodyLines,
+    int? httpBodyWidth,
+    bool? httpHeaders,
   }) {
     if (projectPackages != null && projectPackages.isNotEmpty) _projectPackages = List.unmodifiable(projectPackages);
     if (minLevel != null) _minLevel = minLevel;
     if (enabled != null) _enabled = enabled;
     if (color != null) _color = color;
+    if (levelLabels != null) _levelLabels = levelLabels;
     if (redactKeys != null) _redactor = Redactor(redactKeys);
     if (printer != null) _printer = printer;
     if (errorText != null) customErrorText = errorText;
     if (httpBodies != null) _httpBodies = httpBodies;
     if (httpRules != null) _httpRules = List.unmodifiable(httpRules);
+    if (httpBodyLines != null) _httpBodyLines = math.max(1, httpBodyLines);
+    if (httpBodyWidth != null) _httpBodyWidth = math.max(1, httpBodyWidth);
+    if (httpHeaders != null) _httpHeaders = httpHeaders;
     _errorFormatter = null;
   }
 
@@ -97,20 +121,29 @@ abstract final class TidyLog {
     _minLevel = Level.debug;
     _enabled = kDebugMode;
     _color = true;
+    _levelLabels = true;
     _printer = _defaultPrinter;
     _redactor = Redactor(TidyConfig.defaultRedactKeys);
     customErrorText = null;
     _httpBodies = HttpBodies.always;
     _httpRules = const [];
+    _httpBodyLines = defaultMaxBodyLines;
+    _httpBodyWidth = defaultMaxLineWidth;
+    _httpHeaders = false;
     _errorFormatter = null;
     // Tests put the handlers back themselves; this only lets them install
     // the hooks again.
     _hooksStructured = null;
   }
 
+  /// Whether the logger prints anything: debug builds by default.
+  static bool get enabled => _enabled;
   static List<String> get projectPackages => _projectPackages;
   static HttpBodies get httpBodies => _httpBodies;
   static List<ResponseRule> get httpRules => _httpRules;
+  static int get httpBodyLines => _httpBodyLines;
+  static int get httpBodyWidth => _httpBodyWidth;
+  static bool get httpHeaders => _httpHeaders;
 
   static void v(Object? message, {String? tag, Object? error, StackTrace? stackTrace}) =>
       log(Level.verbose, message, tag: tag, error: error, stackTrace: stackTrace);
@@ -158,7 +191,7 @@ abstract final class TidyLog {
 
   static void _emit(Entry entry, {Level? level}) {
     if (!_enabled || (level != null && level.index < _minLevel.index)) return;
-    final renderer = Renderer(color: _color, includeSource: true);
+    final renderer = Renderer(color: _color, includeSource: true, levelLabels: _levelLabels);
     for (final line in renderer.render(entry)) {
       _printer(_color ? '\x1B[0m$line' : line);
     }

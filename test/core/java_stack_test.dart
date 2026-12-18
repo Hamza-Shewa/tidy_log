@@ -27,6 +27,20 @@ Caused by: java.io.IOException: decryption failed
       expect(stack.note, '… 2 frames hidden · caused by IOException: decryption failed');
     });
 
+    test('lists every cause, and keeps the lines that are neither frames nor causes', () {
+      final stack = parseJavaStack([
+        'java.lang.RuntimeException: Unable to start activity',
+        'reason: missing extra',
+        '  at com.app.Main.run(Main.kt:4)',
+        'Caused by: java.lang.IllegalStateException: no session',
+        '  ... 2 more',
+        'Caused by: java.io.IOException: disk full',
+      ])!;
+      expect(stack.cause, 'IOException: disk full');
+      expect(stack.note, 'caused by IllegalStateException: no session → IOException: disk full');
+      expect(stack.extra, ['reason: missing extra']);
+    });
+
     test('falls back to the top frame when every frame is SDK code', () {
       final stack = parseJavaStack([
         'java.lang.NullPointerException',

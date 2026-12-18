@@ -60,6 +60,106 @@ void main() {
     ]);
   });
 
+  test('native errors that share their start are all shown; chatter still folds', () {
+    final out = squash(
+      clean([
+        'E/Pay(1): Payment request failed with code 401',
+        'E/Pay(1): Payment request failed with code 500',
+        'D/Pay(1): Polling the payment status, attempt 1',
+        'D/Pay(1): Polling the payment status, attempt 2',
+      ]),
+    );
+    expect(out.skip(1), [
+      'ERR Payment request failed with code 401  · Pay',
+      'ERR Payment request failed with code 500  · Pay',
+      'DBG Polling the payment status, attempt 1  · Pay',
+      '    ↳ +1 similar',
+    ]);
+  });
+
+  test('a native crash is shown whole, and its dumper process is not taken for a new app', () {
+    final out = squash(
+      clean([
+        'I/flutter (1): before',
+        'F/libc    (1): Fatal signal 11 (SIGSEGV), code 1',
+        'F/DEBUG   (9): backtrace:',
+        'F/DEBUG   (9):       #00 pc 0001  libpay.so (crash+12)',
+      ]),
+    );
+    expect(out, [
+      '──────── app started · pid 1 ────────',
+      '    before',
+      'FTL Fatal signal 11 (SIGSEGV), code 1  · libc',
+      'FTL backtrace:  · DEBUG · pid 9',
+      '    #00 pc 0001  libpay.so (crash+12)',
+    ]);
+  });
+
+  group('the tombstone Flutter forwards without its logcat prefix', () {
+    // As printed by `flutter run` on an API 36 emulator.
+    const crash = [
+      'I/flutter (5095): before',
+      'F/libc    ( 5095): Fatal signal 11 (SIGSEGV), code 0 (SI_USER from pid 5791, uid 10232)',
+      '*** *** *** *** *** *** *** *** *** *** *** *** *** *** *** ***',
+      "Build fingerprint: 'google/sdk_gphone64_x86_64/emu64xa:16/BE4B.251210.005/14574095:user/release-keys'",
+      'pid: 5095, tid: 5095, name: tidy_log_sample  >>> dev.tidylog.tidy_log_sample <<<',
+      '    rax fffffffffffffffc  rbx 0000000000000000',
+      'backtrace:',
+      '      #00 pc 00000000000e06da  /apex/com.android.runtime/lib64/bionic/libc.so (__epoll_pwait+10)',
+    ];
+
+    test('is shown whole by default', () {
+      expect(clean(crash), containsAllInOrder(crash.skip(2)));
+    });
+
+    test('is hidden with the rest of the crash by native_crashes: false', () {
+      final off = TidyConfig(nativeCrashes: false);
+      expect(clean([...crash, 'Lost connection to device.'], config: off).skip(1), [
+        '    before',
+        'Lost connection to device.',
+      ]);
+    });
+
+    test('ends where it says so, at a blank line or at the next log line', () {
+      final off = TidyConfig(nativeCrashes: false);
+      for (final end in ['Tombstone written to: /data/tombstones/tombstone_01', '', 'I/flutter (5095): alive']) {
+        final out = clean([...crash, end, 'Some tool output'], config: off);
+        expect(out.last, 'Some tool output', reason: end);
+        expect(out.join('\n'), isNot(contains('Tombstone')), reason: end);
+      }
+    });
+  });
+
+  test('a response printed over several lines keeps all of them', () {
+    final out = clean([
+      'I/flutter (3): ┌------',
+      'I/flutter (3): | [DIO] Request: GET http://h/a',
+      'I/flutter (3): | [DIO] Response [code 200]: {',
+      'I/flutter (3): |   "type": 2,',
+      'I/flutter (3): |   "pin": "4321"',
+      'I/flutter (3): | }',
+      'I/flutter (3): | [DIO] Duration: 10ms',
+      'I/flutter (3): └------',
+    ]);
+    expect(out.skip(2), ['    resp  type: 2', '          pin: ••••••••']);
+  });
+
+  test('what an error box leaves out is counted, also when the location is known', () {
+    final out = clean([
+      '══╡ EXCEPTION CAUGHT BY RENDERING LIBRARY ╞═══',
+      'The following assertion was thrown during layout:',
+      'A RenderFlex overflowed by 20 pixels on the right.',
+      '',
+      'The relevant error-causing widget was:',
+      '  Row Row:file:///Users/me/app/lib/a.dart:4:5',
+      '',
+      'The overflowing RenderFlex has an orientation of Axis.horizontal.',
+      'Consider applying a flex factor.',
+      '══════════════════════',
+    ]);
+    expect(out.skip(1), ['    at lib/a.dart:4:5  Row', '    ┊ … 2 more lines hidden']);
+  });
+
   test('a printed Dart trace leads with the first project frame and drops async gaps', () {
     final out = clean([
       'I/flutter (5): Error refreshing session: bad sign',
@@ -275,5 +375,48 @@ void main() {
       '$p$rule',
     ]);
     expect(out.where((l) => l.startsWith('GET ')).single, startsWith('GET    /api/user?name=Jos%E9 '));
+  });
+
+  test('a multi-line response that is not complete JSON hides what is nested under a secret key', () {
+    final out = clean([
+      'I/flutter (3): ┌------',
+      'I/flutter (3): | [DIO] Request: GET http://h/a',
+      'I/flutter (3): | [DIO] Response [code 200]: {',
+      'I/flutter (3): |   "type": 2,',
+      'I/flutter (3): |   "token": {',
+      'I/flutter (3): |     "access": "abc123"',
+      'I/flutter (3): └------',
+    ]).join('\n');
+    expect(out, isNot(contains('abc123')));
+    expect(out, contains('"type": 2'));
+  });
+
+  test('native_crashes: false hides only lines that look like a tombstone, and no app log', () {
+    final off = TidyConfig(nativeCrashes: false);
+    final out = clean([
+      'I/DEBUG   (7): my app log',
+      'F/libc    (7): Fatal signal 11 (SIGSEGV), code 1',
+      '*** *** *** *** *** *** *** *** *** *** *** *** *** *** *** ***',
+      "Abort message: 'boom'",
+      'Page size: 16384 bytes',
+      '45 total frames',
+      'backtrace:',
+      '      #00 pc 0001  libpay.so (crash+12)',
+      'Error: the app could not be reinstalled',
+      'flutter: hi',
+    ], config: off);
+    expect(squash(out).skip(1), ['INF my app log  · DEBUG', 'Error: the app could not be reinstalled', 'flutter: hi']);
+  });
+
+  test('a plain-text response keeps the lines after a secret', () {
+    final out = clean([
+      'I/flutter (3): ┌------',
+      'I/flutter (3): | [DIO] Request: GET http://h/a',
+      'I/flutter (3): | [DIO] Response [code 200]: line one pin: 7',
+      'I/flutter (3): | line two',
+      'I/flutter (3): └------',
+    ]).join('\n');
+    expect(out, isNot(contains('pin: 7')));
+    expect(out, contains('line two'));
   });
 }

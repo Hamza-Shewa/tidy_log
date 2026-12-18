@@ -82,6 +82,63 @@ void main() {
     expect(printed.last, endsWith('· thrown again'));
   });
 
+  group('errors with the same message', () {
+    FlutterErrorDetails nullCheck(String frame) => FlutterErrorDetails(
+      exception: StateError('no user'),
+      stack: StackTrace.fromString('#0      $frame\n#1      build (package:flutter/src/widgets/framework.dart:1:1)\n'),
+      library: 'widgets library',
+    );
+
+    test('from two places both show their location', () {
+      TidyLog.installErrorHooks();
+      FlutterError.reportError(nullCheck('Home.build (package:app/home.dart:10:3)'));
+      FlutterError.reportError(nullCheck('Cart.build (package:app/cart.dart:20:5)'));
+
+      expect(printed, contains('    at lib/home.dart:10:3  Home.build'));
+      expect(printed, contains('    at lib/cart.dart:20:5  Cart.build'));
+      expect(printed.join('\n'), isNot(contains('thrown again')));
+    });
+
+    test('from the same place print one short line', () {
+      TidyLog.installErrorHooks();
+      FlutterError.reportError(nullCheck('Home.build (package:app/home.dart:10:3)'));
+      FlutterError.reportError(nullCheck('Home.build (package:app/home.dart:10:3)'));
+
+      expect(printed.where((l) => l.contains('lib/home.dart:10:3')), hasLength(1));
+      expect(printed.last, endsWith('· thrown again'));
+    });
+  });
+
+  group('a long explanation', () {
+    FlutterErrorDetails essay(int lines) =>
+        FlutterErrorDetails(exception: Exception(['top', for (var i = 1; i <= lines; i++) 'line $i'].join('\n')));
+
+    test('prints eight lines and says how many are hidden', () {
+      TidyLog.installErrorHooks();
+      FlutterError.reportError(essay(11));
+      expect(printed.where((l) => l.startsWith('    line ')), hasLength(8));
+      expect(printed.last, '    ┊ … 3 more lines hidden');
+    });
+
+    test('uses the singular for one line', () {
+      TidyLog.installErrorHooks();
+      FlutterError.reportError(essay(9));
+      expect(printed.last, '    ┊ … 1 more line hidden');
+    });
+
+    test('that fits has no note', () {
+      TidyLog.installErrorHooks();
+      FlutterError.reportError(essay(8));
+      expect(printed.last, '    line 8');
+    });
+
+    test('of a FlutterError is counted once', () {
+      TidyLog.installErrorHooks();
+      FlutterError.reportError(_details(['top', for (var i = 1; i <= 12; i++) 'line $i'].join('\n')));
+      expect(printed.where((l) => l.contains('hidden')), ['    ┊ … 10 more lines hidden']);
+    });
+  });
+
   test('uses the error-causing widget location when the stack has no frame of yours', () {
     TidyLog.installErrorHooks();
     FlutterError.reportError(

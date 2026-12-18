@@ -46,12 +46,13 @@ That's all you need. Everything below is detail.
 ## What it does
 
 - Errors open with **where** they happened (`at lib/app/view/home_page.dart:145:12  HomePage._onTap`, the location in blue so it stands out), followed by a short dimmed trail of your own frames and a count of hidden frames.
-- Native logcat lines lose their `D/WindowOnBackDispatcher(31800):` prefix. The tag moves to a dim suffix in a fixed column, and the level becomes a coloured `DBG / INF / WRN / ERR` label. In a terminal, lines are fitted to the window instead of wrapping.
+- Native logcat lines lose their `D/WindowOnBackDispatcher(31800):` prefix. The tag moves to a dim suffix in a fixed column, and the level becomes a coloured `DBG / INF / WRN / ERR` label (or only a colour, see [Hide the level labels](#hide-the-level-labels)). In a terminal, lines are fitted to the window instead of wrapping.
 - Noise is handled for you:
   - Identical lines collapse into one line with `×30`.
-  - Near-duplicates fold into `↳ +6 similar`.
-  - Native Java stack traces fold to the exception, the first non-SDK frame and the `caused by` line.
-  - Chatty Android tags are hidden by default.
+  - Near-duplicates fold into `↳ +6 similar`. Warnings and errors never do (except Android's `hiddenapi:` reports), so `failed with code 401` and `failed with code 500` both show.
+  - Native Java stack traces fold to the exception, the first non-SDK frame and every `caused by`.
+  - Chatty Android tags are hidden by default, but only below warning level: errors are never hidden unless you ask for it.
+  - Native crashes (`Fatal signal 11 (SIGSEGV)` and the tombstone after it) always show. `native_crashes: false` hides them.
 - Each Dio call gets one aligned line (method, path, status, duration, time, host in fixed columns), coloured by status, with its body and response underneath one field per line. Secrets are masked (see below). Response rules can flag a 200 whose body says it failed (`200 ✕`, with the reason on the next line).
 - Packages that log HTTP with pretty_dio_logger-style boxes (`╔╣ Request ║ GET`) need no change: the runner pairs each request with its response and prints the same one line, without the header and timeout rows. Anything shaped like a JWT is masked wherever it appears, even when a logger prints it without its key.
 - Secrets are masked. In the app, `TidyLog` and `TidyDioInterceptor` mask what they print. The runner also masks native lines, the Flutter tool's stderr, and lines that other loggers print in their own colours, in the console and in the clean copy.
@@ -60,6 +61,7 @@ That's all you need. Everything below is detail.
   - URL query values are masked before the URL is percent-decoded. Keys are also found in escaped JSON (`\"password\"`) and in form keys (`user[password]`).
 - Each new app process gets a divider, and so does each hot restart.
 - Every run also writes a **clean copy** to `.dart_tool/tidy_log/last_run.log`, in plain text with no colours and no tags, ready to paste.
+- Next to it, `.dart_tool/tidy_log/last_run.raw.log` keeps **every line as it came**, hidden and folded ones included, with only the secrets masked. Look there when you need something the tidy output left out.
 
 ```
 ──────── app started · pid 31800 ────────
@@ -162,7 +164,11 @@ The status is green for 2xx, light yellow for 3xx, yellow for 4xx and magenta fo
 ```dart
 TidyLog.configure(httpBodies: HttpBodies.onFailure); // or always (default), never
 dio.interceptors.add(TidyDioInterceptor(bodies: HttpBodies.never)); // per client, wins over configure
+TidyLog.configure(httpBodyLines: 60, httpBodyWidth: 400); // default: 14 lines of 110 characters, the rest is counted
+TidyLog.configure(httpHeaders: true);                // also print request and response headers, secrets masked
 ```
+
+A request with no answer after 10 seconds is logged once as a warning (`! no response yet after 10 s`), so a call that hangs is not missing from the log. Change the delay with `TidyDioInterceptor(pendingAfter: …)`, or pass `null` to turn it off. Turn it off if another interceptor answers calls itself (a cache using `handler.resolve`): tidy_log never sees those answers. Under `flutter test` (except `--platform chrome`) it is always off, so no timer is left waiting.
 
 ### Response rules: "200, but it failed"
 
@@ -218,13 +224,17 @@ hide_tags: [FlutterGeolocator]
 show_tags: [ImeTracker]  # wins over the preset and hide_tags
 hide_messages: ['^Width is zero']
 min_native_level: debug  # verbose | debug | info | warning | error
+native_crashes: true     # false hides native crash reports (Fatal signal ... and its tombstone); no other setting does
 redact_keys: [pin, password, passcode, otp, token, secret, cvv, authorization, pincode, otpcode, cvv2, cvc, apikey, cookie, setcookie, sessionid, privatekey, accesskey]  # the defaults; your list replaces them
 max_width: 160           # widest console line when the output is not a terminal (a terminal's own width is used); never applies to the clean copy
 color: true              # or set NO_COLOR=1
+level_labels: true       # false hides the DBG / INF / WRN / ERR label and leaves the level to the colour
 rules:                   # label your own Dart print lines
   - match: '^unhandled element'
     label: SVG
     tone: warning        # plain dim secondary error warning accent success
+http_body_lines: 14      # how many lines of an HTTP body are shown
+http_body_width: 110     # and how long each may be
 http_rules:              # judge pretty_dio_logger boxes by their body, like ResponseRule.field in the app
   - field: type          # body path; dotted for nested fields (meta.status, errors.0.code)
     values: {1: success} # success | info | warning | error
@@ -234,7 +244,22 @@ http_rules:              # judge pretty_dio_logger boxes by their body, like Res
 
 `http_rules` are for HTTP calls another package logs with a pretty_dio_logger style interceptor, which the runner folds into one line; the first rule with a verdict wins. A mistyped outcome stops the run with a message naming the rule, so a typo never turns a rule off quietly. For your own Dio clients, `TidyDioInterceptor(rules: …)` does the same in the app.
 
-The `quiet` preset hides these tags: WindowOnBackDispatcher, InsetsController, ImeTracker, InputConnectionAdaptor, Surface, HWUI, nativeloader, `cr_*`, CompatChangeReporter, Badge, NexusLauncherBadge, ApplicationLoaders, ResourcesManager, `VRI[*`, ViewRootImpl, WindowExtensionsImpl, WindowLayoutComponentImpl, UiContextUtils, AudioSystem, libc, DefaultDispatch, InteractionJankMonitor, FlutterActivityAndFragmentDelegate, ProfileInstaller and DesktopExperienceFlags. It also hides `avc: denied/granted` lines and these start-up messages: `Beginning load of flutter`, `flutter (null) was loaded normally!`, `Width is zero` and ART's `… GC freed …`. `Skipped N frames!` stays, because it is a real performance signal.
+The `quiet` preset hides these tags below warning level: WindowOnBackDispatcher, InsetsController, ImeTracker, InputConnectionAdaptor, Surface, HWUI, nativeloader, `cr_*`, CompatChangeReporter, Badge, NexusLauncherBadge, ApplicationLoaders, ResourcesManager, `VRI[*`, ViewRootImpl, WindowExtensionsImpl, WindowLayoutComponentImpl, UiContextUtils, AudioSystem, libc, DefaultDispatch, InteractionJankMonitor, FlutterActivityAndFragmentDelegate, ProfileInstaller and DesktopExperienceFlags. Below error level it also hides `avc: denied/granted` lines and these messages: `Beginning load of flutter`, `flutter (null) was loaded normally!`, `Width is zero`, `A resource failed to call ZipFile.close`, `Access denied finding property` and ART's `… GC freed …`. `Skipped N frames!` stays, because it is a real performance signal.
+
+### Hide the level labels
+
+If the colours are enough for you, drop the `DBG / INF / WRN / ERR` label at the start of each line:
+
+- **With the runner** (VS Code, Android Studio or `dart run tidy_log run`): `level_labels: false` in `tidy_log.yaml`. It covers every line in the console, coloured `TidyLog` lines from your app included.
+- **Without the runner** (iOS, for example): `TidyLog.configure(levelLabels: false)`.
+
+```
+level_labels: true                      level_labels: false
+WRN Token expires in 30 s               Token expires in 30 s        (yellow)
+ERR Transfer failed                     Transfer failed              (red)
+```
+
+`NAV`, your own `rules` labels and the HTTP lines stay as they are. Output without colours (`color: false`, `NO_COLOR`, the clean copy `last_run.log`) always keeps the labels, or the level would be lost. Only coloured lines your app printed with `levelLabels: false` have none to keep in the clean copy.
 
 ## Other uses
 
