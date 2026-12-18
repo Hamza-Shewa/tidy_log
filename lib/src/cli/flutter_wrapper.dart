@@ -305,7 +305,8 @@ Future<int> forwardProcess(
   IOSink? openLog(String name) {
     try {
       final dir = Directory(logDir ?? '${Directory.current.path}/.dart_tool/tidy_log')..createSync(recursive: true);
-      return File('${dir.path}/$name').openWrite();
+      // openWrite reports a file it cannot open later, where nothing catches it.
+      return (File('${dir.path}/$name')..writeAsStringSync('')).openWrite();
     } on FileSystemException {
       return null;
     }

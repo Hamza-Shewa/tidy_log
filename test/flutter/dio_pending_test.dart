@@ -16,8 +16,12 @@ void main() {
     printed = [];
     TidyLog.reset();
     TidyLog.configure(enabled: true, color: false, printer: printed.add);
+    TidyDioInterceptor.reportPendingInTests = true;
   });
-  tearDown(TidyLog.reset);
+  tearDown(() {
+    TidyLog.reset();
+    TidyDioInterceptor.reportPendingInTests = false;
+  });
 
   TidyDioInterceptor interceptor({Duration? pendingAfter = const Duration(seconds: 10), HttpBodies? bodies}) =>
       TidyDioInterceptor(pendingAfter: pendingAfter, bodies: bodies, clock: () => DateTime(2026, 11, 15, 15, 21, 9));
@@ -131,6 +135,14 @@ void main() {
       send(interceptor(), request());
       async.elapse(const Duration(seconds: 11));
       expect(printed, isEmpty);
+    });
+  });
+
+  test('a widget test does not fail on the timer of a request another interceptor answers', () {
+    TidyDioInterceptor.reportPendingInTests = false;
+    fakeAsync((async) {
+      send(interceptor(), request());
+      expect(async.pendingTimers, isEmpty);
     });
   });
 }

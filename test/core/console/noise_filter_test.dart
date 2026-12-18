@@ -65,7 +65,7 @@ void main() {
     const report = [
       'F/libc    (1): Fatal signal 11 (SIGSEGV), code 1 (SEGV_MAPERR), fault addr 0x0',
       'F/DEBUG   (9): signal 11 (SIGSEGV), code 1 (SEGV_MAPERR)',
-      'I/DEBUG   (9): backtrace:',
+      'F/DEBUG   (9): backtrace:',
     ];
 
     test('are shown by default, whatever else is hidden', () {

@@ -197,11 +197,19 @@ final class Restyler {
       durationMs: duration == null ? null : int.parse(duration),
       time: time,
       body: body.join(' '),
-      response: response,
+      response: response == null ? null : _wholeSecrets(response),
       maxBodyLines: config.httpBodyLines,
       maxLineWidth: config.httpBodyWidth,
       redact: _redactor.apply,
     );
+  }
+
+  /// [text] on one line when a secret in it spans several lines, so it is
+  /// masked as a whole; otherwise as it is.
+  String _wholeSecrets(String text) {
+    final lines = text.split('\n');
+    final joined = lines.join(' ');
+    return _redactor.apply(joined) == lines.map(_redactor.apply).join(' ') ? text : joined;
   }
 
   static String _shortDioError(String error) {

@@ -79,4 +79,49 @@ void main() {
     final out = mask(['I/flutter (1): ║ "token": "abc', 'I/flutter (2): ║ id: 7']);
     expect(out.last, 'I/flutter (2): ║ id: 7');
   });
+
+  group('a body pretty_dio_logger wraps at 90 characters', () {
+    const secret = 'Hunter2Zebra';
+    List<String> wrap(String text, String prefix) => [
+      '$prefix╔ Body',
+      for (var i = 0; i < text.length; i += 90)
+        '$prefix║ ${text.substring(i, i + 90 < text.length ? i + 90 : text.length)}',
+      '$prefix╚════╝',
+    ];
+    final bodies = <String, String Function(String)>{
+      'a Dart map': (id) => '{deviceId: $id, password: $secret, type: 1, note: the end}',
+      'JSON': (id) => '{"deviceId":"$id","password":"$secret","type":1,"note":"the end"}',
+      'a nested map': (id) => '{deviceId: $id, token: {a: 1, b: $secret}, type: 1, note: the end}',
+      'a long token': (id) => '{deviceId: $id, accessToken: ${'x9' * 120}$secret, type: 1, note: the end}',
+    };
+    for (final MapEntry(key: kind, value: body) in bodies.entries) {
+      test('never shows a piece of the secret of $kind, wherever it wraps', () {
+        for (final prefix in [_p, 'flutter: ']) {
+          for (var n = 1; n <= 90; n++) {
+            final out = mask(wrap(body('d' * n), prefix)).map((l) => l.substring(prefix.length + 1).trim()).join('|');
+            for (var i = 0; i + 3 <= secret.length; i++) {
+              expect(out, isNot(contains(secret.substring(i, i + 3))), reason: '$prefix length $n: $out');
+            }
+          }
+        }
+      });
+    }
+
+    test('shows the lines after the secret again', () {
+      final out = mask(['$_p║ {deviceId: 1, password: ', '$_p║ $secret, type: 1, ', '$_p║ note: the end}']);
+      expect(out, ['$_p║ {deviceId: 1, password: ', '$_p║ $_mask', '$_p║ note: the end}']);
+    });
+  });
+
+  test('a huge secret stays masked, and the next part of the box is readable', () {
+    final out = mask([
+      '$_p║ {token: ',
+      for (var i = 0; i < 400; i++) '$_p║ ${'x9' * 45}',
+      '$_p║ tail}',
+      '$_p╟ Accept: text/html',
+      '$_p║ plain',
+    ]);
+    expect(out.join('\n'), allOf(isNot(contains('x9')), isNot(contains('tail'))));
+    expect(out.skip(out.length - 2), ['$_p╟ Accept: text/html', '$_p║ plain']);
+  });
 }

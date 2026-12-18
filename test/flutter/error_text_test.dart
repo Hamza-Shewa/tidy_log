@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:dio/dio.dart';
@@ -238,6 +239,37 @@ Reason: wiped
         expect(summary, greaterThan(0));
         expect(summary, lessThan(overflow));
       });
+    });
+  });
+
+  group('the source a FormatException quotes', () {
+    const token = 'f8a9b7c6d5e4f3a2b1c0d9e8f7a6b5c4f8a9b7c6d5e4f3a2b1c0d9e8f7a6b5c4f8a9b7c6';
+    const source = '{"userName":"218910000000","accessToken":"$token"';
+    Object failure() {
+      try {
+        return jsonDecode(source) as Object;
+      } on FormatException catch (e) {
+        return e;
+      }
+    }
+
+    test('is left out when it holds a secret, because the excerpt can cut off its key', () {
+      TidyLog.e('Bad reply', error: failure());
+      expect(printed.join('\n'), isNot(contains(token.substring(8, 16))));
+      expect(printed[1], startsWith('    FormatException: Unexpected end of input'));
+      expect(printed.last, contains('not shown'));
+    });
+
+    test('is left out of an uncaught error and of a Dio error too', () {
+      TidyLog.e(failure());
+      TidyLog.e(
+        'Call failed',
+        error: DioException(
+          requestOptions: RequestOptions(path: '/a'),
+          error: failure(),
+        ),
+      );
+      expect(printed.join('\n'), isNot(contains(token.substring(8, 16))));
     });
   });
 }

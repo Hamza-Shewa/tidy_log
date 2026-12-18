@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import '../core.dart';
 import '../core/record_formatter.dart' show linesHidden;
+import 'tidy_log.dart';
 
 /// Returns a short, one-line text for [error], or null to fall back to the
 /// built-in descriptions and then `toString()`.
@@ -22,8 +23,18 @@ List<String>? describeError(Object error) {
     DioException() => ['DioException · ${dioReason(error)}'],
     PlatformException() => _platform(error),
     FlutterError() => _flutter(error),
+    FormatException() => _format(error),
     _ => null,
   };
+}
+
+/// A [FormatException] quotes a piece of the text it failed on, which can
+/// start in the middle of a secret, after the key that gives it away. So when
+/// that text holds a secret, none of it is shown. Null when it holds none.
+List<String>? _format(FormatException e) {
+  final source = e.source;
+  if (source is! String || TidyLog.redact(source) == source) return null;
+  return ['$e'.split('\n').first, '(the text is not shown, it holds a secret)'];
 }
 
 String? _custom(Object error) {
@@ -59,7 +70,8 @@ final _hostLookup = RegExp(r"Failed host lookup: '([^']+)'");
 /// where `dart:io` does not exist.
 String? _inner(Object? error) {
   if (error == null) return null;
-  final text = '$error'.split(' (OS Error').first.trim();
+  final safe = error is FormatException ? _format(error)?.first : null;
+  final text = (safe ?? '$error').split(' (OS Error').first.trim();
   final host = _hostLookup.firstMatch(text);
   if (host != null) return 'host lookup failed: ${host[1]}';
   if (text.startsWith('SocketException: ')) {

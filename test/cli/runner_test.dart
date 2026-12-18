@@ -129,6 +129,16 @@ void main() {
       expect(lastRun(), isNot(contains('WindowOnBackDispatcher')));
     });
 
+    test('a log file that cannot be opened does not stop the run', () async {
+      Directory('${tmp.path}/last_run.raw.log').createSync();
+      final process = FakeProcess();
+      final done = forward(process);
+      process.out('I/flutter (1): hello\n');
+      process.exit(0);
+      expect(await done.timeout(const Duration(seconds: 10)), 0);
+      expect(lastRun(), contains('hello'));
+    });
+
     test('stderr is masked, and copied into last_run.log', () async {
       final process = FakeProcess();
       final err = Capture();

@@ -29,6 +29,14 @@ final _restarted = RegExp(r'^(Restarted application|Reloaded \d+(?: of \d+)? lib
 /// the dumper's lines without their `F/DEBUG(pid): ` prefix.
 final _tombstoneStart = RegExp(r'^(?:\*\*\* ){15}\*\*\*$');
 
+/// What the lines of a tombstone look like. Anything else is shown, even in
+/// the middle of one.
+final _tombstoneLine = RegExp(
+  r'^(?:\s+\S|\*\*\* |--- |backtrace:|\d+ total frames|signal \d|pid: |uid: |tid: |memory (?:near|map)|open files|'
+  r'(?:Build fingerprint|Kernel Release|Revision|ABI|Timestamp|Process uptime|Executable|Cmdline|Abort message|'
+  r'Cause|Note|NOTE|Trace|ZygotePid|tagged_addr_ctrl|pac_enabled_keys|esr|log|Tombstone written to)\b)',
+);
+
 /// The last line of a tombstone, then what can follow one that was cut off:
 /// a blank line or the Flutter tool's own messages.
 final _tombstoneEnd = RegExp(r'^Tombstone written to: ');
@@ -189,7 +197,7 @@ final class ConsolePipeline {
     if (!_inTombstone) return false;
     if (_afterTombstone.hasMatch(line)) return _inTombstone = false;
     _inTombstone = !_tombstoneEnd.hasMatch(line);
-    return true;
+    return _tombstoneLine.hasMatch(line);
   }
 
   Entry _rawLine(String line) {

@@ -1,7 +1,9 @@
 import 'dart:async';
 
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import '../core.dart';
+import 'in_test_stub.dart' if (dart.library.io) 'in_test_io.dart';
 
 import 'error_text.dart';
 import 'http_rules.dart';
@@ -44,7 +46,9 @@ final _failedRules = Expando<bool>('tidy_log.failedRule');
 /// hangs is not missing from the log. When the answer does arrive it is logged
 /// as usual. A call another interceptor answers without passing it on (a cache
 /// using `handler.resolve`) never reaches this one, so it is reported as
-/// waiting too; pass `pendingAfter: null` to turn the report off.
+/// waiting too; pass `pendingAfter: null` to turn the report off. Under
+/// `flutter test` it is always off, because a widget test fails while a timer
+/// is still waiting.
 ///
 /// Logging never changes the call: the request, response or error always
 /// goes on to the next handler as it came, even if logging it fails.
@@ -65,6 +69,10 @@ final class TidyDioInterceptor extends Interceptor {
   /// never logs it.
   final Duration? pendingAfter;
   final DateTime Function() _clock;
+
+  /// Turns the [pendingAfter] report on under `flutter test`.
+  @visibleForTesting
+  static bool reportPendingInTests = false;
 
   /// When each request started. Kept here rather than in
   /// [RequestOptions.extra], which can be unmodifiable and which other
@@ -120,7 +128,7 @@ final class TidyDioInterceptor extends Interceptor {
   void _watch(RequestOptions options) {
     final after = pendingAfter;
     _forget((p) => identical(p.options, options));
-    if (after == null || !TidyLog.enabled) return;
+    if (after == null || !TidyLog.enabled || (inFlutterTest && !reportPendingInTests)) return;
     final timer = Timer(after, () {
       _forget((p) => identical(p.options, options));
       guardLogging(() => _logWaiting(options, after));

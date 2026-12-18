@@ -2,7 +2,13 @@ import '../renderer.dart' show stripAnsi;
 import 'logcat_line.dart';
 import 'redactor.dart';
 
+/// How the Flutter tool starts a Dart line on iOS, desktop and the web.
+final _dartPrefix = RegExp(r'^flutter: ');
+
 final _boxLine = RegExp(r'^[╔║╟╚]');
+
+/// A line that only closes maps and lists, which no secret does.
+final _closing = RegExp(r'^║[\s}\]),]*$');
 
 /// A key whose value starts on the next line: `token:`, `"token": {`,
 /// `"token": "`. Groups: 1 the key, 2 what opens the value, if anything.
@@ -19,6 +25,10 @@ final _keyed = RegExp(r'^\s*(?:- )?"?[\w-]+"?\s*[:=]');
 /// nested fields on lines of their own. So inside a box this remembers that a
 /// secret is still open and masks whole lines until it ends. When in doubt it
 /// masks too much, at most until the end of that part of the box.
+///
+/// The box also cuts long text every so many characters, anywhere: after a key
+/// or in the middle of one. So each line is also masked together with the lines
+/// above it, and covered when that finds more than masking it alone.
 final class RawLogMasker {
   RawLogMasker(List<String> redactKeys) : _redactor = Redactor(redactKeys);
 
@@ -27,23 +37,31 @@ final class RawLogMasker {
   /// The secret still open in each source's box.
   final _open = <String, _OpenSecret>{};
 
+  /// What each source's box said last, unmasked, with its line breaks removed.
+  final _before = <String, _Context>{};
+
   String apply(String line) {
     final logcat = LogcatLine.tryParse(line);
-    final text = logcat?.message ?? line;
+    final text = logcat?.message ?? line.replaceFirst(_dartPrefix, '');
     final plain = stripAnsi(text);
     // Lines that are not part of a box can turn up in the middle of one, so
     // they leave the open secret as it is.
     if (!_boxLine.hasMatch(plain)) return _redactor.apply(line);
 
     final source = logcat == null ? '' : '${logcat.tag}\u0000${logcat.pid}';
+    final before = _before.putIfAbsent(source, _Context.new);
+    final continues = before.add(plain, _redactor);
+    final covered = '${line.substring(0, line.length - text.length)}${plain[0]} ${Redactor.mask}';
     final open = _open[source];
     if (open != null) {
       if (open.covers(plain)) {
         if (open.endsWith(plain)) _open.remove(source);
-        return '${line.substring(0, line.length - text.length)}${plain[0]} ${Redactor.mask}';
+        return covered;
       }
       _open.remove(source);
     }
+
+    if (continues && !_closing.hasMatch(plain)) return covered;
 
     final masked = _redactor.apply(line);
     final opened = _opens(plain, changed: masked != line);
@@ -63,6 +81,34 @@ final class RawLogMasker {
     // A table value, or a bare token: the lines under it can be its rest.
     final bare = !plain.contains('"') && !_keyed.hasMatch(content);
     return plain.startsWith('╟') || bare ? const _OpenBlock() : null;
+  }
+}
+
+/// The last lines of a box as one text, to find secrets cut by a line break.
+final class _Context {
+  static const _keptLines = 2;
+
+  /// Past this length a secret is not followed to its end any more: the rest
+  /// of that part of the box is masked.
+  static const _maxLength = 16 * 1024;
+
+  var _lines = <String>[];
+
+  /// Adds [plain] and returns whether it continues a secret from the lines
+  /// before it. While it does, all of those lines are kept, so a long value is
+  /// followed to its end.
+  bool add(String plain, Redactor redactor) {
+    final content = plain.substring(plain.startsWith('║ ') ? 2 : 1);
+    if (!plain.startsWith('║')) {
+      _lines = [if (plain.startsWith('╟')) content];
+      return false;
+    }
+    final before = _lines.join();
+    if (before.length > _maxLength) return true;
+    final continues = redactor.apply('$before$content') != '${redactor.apply(before)}${redactor.apply(content)}';
+    if (!continues && _lines.length >= _keptLines) _lines = _lines.sublist(_lines.length - _keptLines + 1);
+    _lines.add(content);
+    return continues;
   }
 }
 

@@ -17,7 +17,7 @@ final class LogcatLine {
 
   /// The tombstone of a crashed process. The system's crash dumper prints it,
   /// so its pid is not the app's.
-  bool get isCrashDump => tag == 'DEBUG' && (level == Level.fatal || level == Level.info);
+  bool get isCrashDump => tag == 'DEBUG' && level == Level.fatal;
 
   /// Part of a native crash report: `F/libc: Fatal signal 11 (SIGSEGV)` or a
   /// line of the tombstone after it. The Flutter tool forwards the same lines.

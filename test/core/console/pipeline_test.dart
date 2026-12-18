@@ -376,4 +376,34 @@ void main() {
     ]);
     expect(out.where((l) => l.startsWith('GET ')).single, startsWith('GET    /api/user?name=Jos%E9 '));
   });
+
+  test('a multi-line response that is not complete JSON hides what is nested under a secret key', () {
+    final out = clean([
+      'I/flutter (3): ┌------',
+      'I/flutter (3): | [DIO] Request: GET http://h/a',
+      'I/flutter (3): | [DIO] Response [code 200]: {',
+      'I/flutter (3): |   "type": 2,',
+      'I/flutter (3): |   "token": {',
+      'I/flutter (3): |     "access": "abc123"',
+      'I/flutter (3): └------',
+    ]).join('\n');
+    expect(out, isNot(contains('abc123')));
+    expect(out, contains('"type": 2'));
+  });
+
+  test('native_crashes: false hides only lines that look like a tombstone, and no app log', () {
+    final off = TidyConfig(nativeCrashes: false);
+    final out = clean([
+      'I/DEBUG   (7): my app log',
+      'F/libc    (7): Fatal signal 11 (SIGSEGV), code 1',
+      '*** *** *** *** *** *** *** *** *** *** *** *** *** *** *** ***',
+      "Abort message: 'boom'",
+      '45 total frames',
+      'backtrace:',
+      '      #00 pc 0001  libpay.so (crash+12)',
+      'Error: the app could not be reinstalled',
+      'flutter: hi',
+    ], config: off);
+    expect(squash(out).skip(1), ['INF my app log  · DEBUG', 'Error: the app could not be reinstalled', 'flutter: hi']);
+  });
 }
