@@ -9,6 +9,13 @@ topics:
   - console
   - vscode
   - android
+screenshots:
+  - description: "The same debug session raw from flutter run and through tidy_log: shorter, coloured and aligned."
+    path: doc/images/before-after.png
+  - description: "HTTP calls as one line each, with a failed call opened to show its reason, body and response."
+    path: doc/images/http.png
+  - description: "A Flutter error that opens with the location in your own code."
+    path: doc/images/error.png
 
 environment:
   sdk: ^3.8.0
