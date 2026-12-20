@@ -107,7 +107,7 @@ final class Restyler {
     };
     return Entry(
       head: [
-        const Span('NAV ', Tone.accentBold),
+        if (config.navLabels) const Span('NAV ', Tone.accentBold) else blankLabel,
         if (word != null) Span('$word ', Tone.dim),
         Span(a),
         const Span(' → ', Tone.accent),
