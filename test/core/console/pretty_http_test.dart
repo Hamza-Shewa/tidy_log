@@ -14,10 +14,14 @@ List<String> run(List<String> lines, {TidyConfig? config}) {
 
 const _p = 'I/flutter (1): ';
 
-/// The first line of an HTTP entry from a logger without timing: method and
-/// path columns, the status, then the host.
+/// The first line of an HTTP entry from a logger without timing: the path
+/// column, the status, the host, then the method last.
 String head(String method, String path, String status, String host) =>
-    '${method.padRight(7)}${path.padRight(46)}  ${status.padRight(3)}    $host';
+    '${path.padRight(46)}  ${status.padRight(3)}    $host  $method';
+
+/// Whether [line] is the head of an HTTP entry for [method]: it ends with the
+/// method, two spaces after the rest of the row.
+bool isHead(String line, String method) => line.endsWith('  $method');
 final _rule = '╚${'═' * 128}╝';
 
 /// The boxes core_banking's CoreNetworkLogger (a pretty_dio_logger style
@@ -55,7 +59,7 @@ void main() {
           _rule,
         ]),
       ]);
-      final http = out.where((l) => l.startsWith('GET ')).toList();
+      final http = out.where((l) => isHead(l, 'GET')).toList();
       expect(http, [head('GET', '/api/Auth/SoftOtp?softToken=••••••••', '200', '10.0.2.2:4020')]);
       expect(out, containsAllInOrder(['    resp  content: 111222', '          type: 1']));
       expect(out.join('\n'), isNot(contains('connectTimeout')));
@@ -270,8 +274,9 @@ http_rules:
 
     test('a failed envelope on a 200 is an error, with its message and the rule', () {
       final out = balance('3', '["حدثت مشكلة في الخادم"]');
-      expect(out.first, startsWith('GET    /api/Inquiries/Balance?accountType=0'));
-      expect(out.first.substring(7 + 46 + 2, 7 + 46 + 2 + 5), '200 ✕');
+      expect(out.first, startsWith('/api/Inquiries/Balance?accountType=0 '));
+      expect(out.first.substring(46 + 2, 46 + 2 + 5), '200 ✕');
+      expect(out.first, endsWith('h:1  GET'));
       expect(out, containsAllInOrder(['    ✕ حدثت مشكلة في الخادم', '    rule  type = 3 → error']));
     });
 

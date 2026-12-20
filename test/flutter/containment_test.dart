@@ -145,7 +145,7 @@ void main() {
       final client = dio(FakeAdapter());
       final response = await client.fetch<Object?>(RequestOptions(baseUrl: 'http://h', path: '/a', extra: const {}));
       expect(response.statusCode, 200);
-      expect(printed.single, matches(RegExp(r'^GET +/a +200 +1,003 ms  15:21:09  h$')));
+      expect(printed.single, matches(RegExp(r'^/a +200 +1,003 ms  15:21:09  h  GET$')));
     });
 
     test('the start time is not written into extra', () async {
@@ -159,7 +159,7 @@ void main() {
       await client.get<Object?>('/a');
       await client.get<Object?>('/a');
       expect(printed.where((l) => l.startsWith('WRN Response rule failed')), hasLength(1));
-      expect(printed.where((l) => l.startsWith('GET')), hasLength(2));
+      expect(printed.where(RegExp(r'^/a .*  GET$').hasMatch), hasLength(2));
     });
 
     test('a failing rule with an errorText hook that throws still lets the call through', () async {

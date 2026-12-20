@@ -181,7 +181,7 @@ final class ConsolePipeline {
       return isTidyLogLine(line) ? entry : Entry.raw(_redactor.apply(line));
     }
     List<Span> map(List<Span> spans) => [
-      for (final s in spans) s.isLevelLabel ? s : Span(_redactor.apply(s.text), s.tone),
+      for (final s in spans) s.isLevelLabel ? s : s.withText(_redactor.apply(s.text)),
     ];
     return Entry(
       head: map(entry.head),

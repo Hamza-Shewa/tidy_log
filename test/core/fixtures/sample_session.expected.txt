@@ -49,12 +49,12 @@ WRN java.net.SocketException: Unresolved address  ×2
     spki_pinning_mismatch: host=api.example.test:20883, status=rejected, reason=TLS/SPKI validation preflight failed for "api.example.test": HandshakeException: Handshake error in client (OS Error:
     TLSV1_ALERT_UNRECOGNIZED_NAME(tls_record.cc:489))
 ──────── app started · pid 32287 ────────
-POST   /api/Auth/Signin                                ERR  74,991 ms  15:21:09  10.0.2.2:4013
+/api/Auth/Signin                                ERR  74,991 ms  15:21:09  10.0.2.2:4013  POST
     ✕ SocketException: Connection refused
     body  userId: 100001
           pin: ••••••••
           authUserType: 0
-POST   /api/Auth/OpenSession                           200   1,010 ms  15:22:58  10.0.2.2:4013
+/api/Auth/OpenSession                           200   1,010 ms  15:22:58  10.0.2.2:4013  POST
     body  AppId: 0
           SignToken: ••••••••
           DeviceID: DEVICE01

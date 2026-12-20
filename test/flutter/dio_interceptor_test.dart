@@ -30,7 +30,7 @@ void main() {
       throwsA(isA<DioException>()),
     );
     expect(printed, [
-      '${'POST'.padRight(7)}${'/api/Auth/Signin'.padRight(46)}  401  ${'1,003 ms'.padLeft(9)}  15:21:09  10.0.0.1:4013',
+      '${'/api/Auth/Signin'.padRight(46)}  401  ${'1,003 ms'.padLeft(9)}  15:21:09  10.0.0.1:4013  POST',
       '    body  userId: 1',
       '          pin: ••••••••',
       '    resp  error: bad pin',
@@ -43,7 +43,7 @@ void main() {
     );
     await expectLater(client.get<Object?>('/api/ping'), throwsA(isA<DioException>()));
     expect(printed, [
-      '${'GET'.padRight(7)}${'/api/ping'.padRight(46)}  ERR  ${'1,003 ms'.padLeft(9)}  15:21:09  10.0.0.1:4013',
+      '${'/api/ping'.padRight(46)}  ERR  ${'1,003 ms'.padLeft(9)}  15:21:09  10.0.0.1:4013  GET',
       '    ✕ connection refused',
     ]);
   });
@@ -125,6 +125,6 @@ void main() {
       ..interceptors.add(TidyDioInterceptor(logBodies: false, clock: () => times.removeAt(0)));
     await client.post<Object?>('/a', data: {'a': 1});
     expect(printed, hasLength(1));
-    expect(printed.single, matches(RegExp(r'^POST +/a +200  ')));
+    expect(printed.single, matches(RegExp(r'^/a +200  .*  POST$')));
   });
 }

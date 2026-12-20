@@ -4,9 +4,8 @@ import 'package:tidy_log/src/core.dart';
 const _styled = Renderer(includeSource: false);
 const _plain = Renderer(color: false);
 
-/// Where the status starts: a 7-wide method column, a 46-wide path column,
-/// then two spaces.
-const _statusColumn = 7 + 46 + 2;
+/// Where the status starts: a 46-wide path column, then two spaces.
+const _statusColumn = 46 + 2;
 
 /// The ANSI code the status number is painted with.
 String _statusCode(Entry entry, String status) {
@@ -46,7 +45,8 @@ void main() {
       );
       expect(_statusCode(entry, '200'), '1;31');
       final lines = _plain.render(entry);
-      expect(lines.first, startsWith('POST   /api/Auth/OpenSession '));
+      expect(lines.first, startsWith('/api/Auth/OpenSession '));
+      expect(lines.first, endsWith('  10.0.2.2:4013  POST'));
       expect(lines.first.substring(_statusColumn, _statusColumn + 5), '200 ✕');
       expect(lines.skip(1), ['    ✕ unvalid api sign', '    rule  type = 2 → error', '    resp  type: 2']);
     });
@@ -118,7 +118,7 @@ void main() {
   });
 
   group('layout', () {
-    test('method, path, status, duration, time and host sit in fixed columns', () {
+    test('path, status, duration, time, host and method sit in fixed columns', () {
       final get = _plain.render(
         httpEntry(method: 'GET', url: 'http://h:1/api/Auth/SoftOtp', status: 200, durationMs: 669, time: '10:19:25'),
       );
@@ -132,12 +132,14 @@ void main() {
         ),
       );
       for (final line in [get.first, post.first]) {
-        expect(line.indexOf('/api'), 7);
+        expect(line.indexOf('/api'), 0);
         expect(line.substring(_statusColumn, _statusColumn + 3), anyOf('200', '404'));
         expect(line.indexOf(' ms'), _statusColumn + 5 + 9 - 3, reason: 'durations are right-aligned');
-        expect(line, endsWith('  h:1'));
       }
+      expect(get.first, endsWith('  10:19:25  h:1  GET'));
+      expect(post.first, endsWith('  10:19:26  h:1  POST'));
       expect(get.first.indexOf('10:19:25'), post.first.indexOf('10:19:26'));
+      expect(get.first.indexOf('  GET'), post.first.indexOf('  POST'), reason: 'the method follows the host');
     });
 
     test('a transport error puts ERR in the status column and the reason on its own line', () {
@@ -274,7 +276,8 @@ void main() {
         ),
       );
       final all = lines.join('\n');
-      expect(lines.first, startsWith('GET    /api/Auth/SoftOtp?softToken=••••••••'));
+      expect(lines.first, startsWith('/api/Auth/SoftOtp?softToken=•••••••• '));
+      expect(lines.first, endsWith('  h:1  GET'));
       expect(all, isNot(contains('2A7C2544')));
       expect(all, isNot(contains('eyJ')));
       expect(all, contains('walletPin: ••••••••'));
@@ -286,7 +289,8 @@ void main() {
     final line = _plain
         .render(httpEntry(method: 'GET', url: 'http://h:1/api/caf%C3%A9?q=%3Credacted%3E&n=a%20b', status: 200))
         .first;
-    expect(line, startsWith('GET    /api/café?q=<redacted>&n=a b '));
+    expect(line, startsWith('/api/café?q=<redacted>&n=a b '));
+    expect(line, endsWith('  h:1  GET'));
   });
 
   test('httpOutcome follows the status class, and a transport error wins', () {
@@ -367,13 +371,15 @@ void main() {
     ]) {
       test('the query value is masked before it is decoded: $url', () {
         final line = _plain.render(httpEntry(method: 'GET', url: url, status: 200, redact: redact)).first;
-        expect(line.substring(0, _statusColumn).trimRight(), 'GET    $shown');
+        expect(line.substring(0, _statusColumn).trimRight(), shown);
+        expect(line, endsWith('  GET'));
       });
     }
 
     test('a query that does not decode to UTF-8 is shown as printed instead of throwing', () {
       final line = _plain.render(httpEntry(method: 'GET', url: 'http://h/a?name=Jos%E9&sig=%FF%FE', status: 200)).first;
-      expect(line, startsWith('GET    /a?name=Jos%E9&sig=%FF%FE '));
+      expect(line, startsWith('/a?name=Jos%E9&sig=%FF%FE '));
+      expect(line, endsWith('  h  GET'));
     });
   });
 }

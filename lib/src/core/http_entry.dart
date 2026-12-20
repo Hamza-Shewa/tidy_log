@@ -20,7 +20,7 @@ HttpOutcome httpOutcome({int? status, String? error}) => switch (status) {
 
 /// One HTTP exchange, as the console shows it, in fixed columns:
 /// ```
-/// POST   /api/Auth/Signin                                200 ✕    52 ms  10:19:25  10.0.2.2:4013
+/// /api/Auth/Signin                                200 ✕    52 ms  10:19:25  10.0.2.2:4013  POST
 ///     ✕ unvalid api sign
 ///     rule  type = 2 → error
 ///     body  userName: 218900000000
@@ -30,7 +30,9 @@ HttpOutcome httpOutcome({int? status, String? error}) => switch (status) {
 ///           type: 2
 /// ```
 /// The status is green for 2xx, light yellow for 3xx, yellow for 4xx and
-/// magenta for 5xx. An [outcome] (from a response rule) overrides that colour
+/// magenta for 5xx. The method comes last, in its own colour (GET blue, POST
+/// green, PUT yellow, PATCH cyan, DELETE red, others magenta), and stays
+/// visible when the line is shortened to fit the terminal. An [outcome] (from a response rule) overrides that colour
 /// and adds a mark (`✕` error, `!` warning); an error on a status below 500 is
 /// red, so the API rejecting a request looks different from a server failure; the [verdict] goes on its own line, and so
 /// does the [rule] that decided, unless the outcome is a plain success.
@@ -91,7 +93,6 @@ Entry httpEntry({
   final reason = error ?? (verdict == null || verdict.isEmpty ? null : verdict);
   return Entry(
     head: [
-      Span(method.toUpperCase().padRight(_methodWidth), Tone.accentBold),
       Span(path.length >= _pathWidth ? path : path.padRight(_pathWidth)),
       const Span('  '),
       if (error != null)
@@ -113,6 +114,8 @@ Entry httpEntry({
       else if (durationMs != null && host.isNotEmpty)
         const Span('          '),
       if (host.isNotEmpty) Span('  $host', Tone.dim),
+      const Span('  '),
+      Span.pinned(method.toUpperCase(), _methodTone(method)),
     ],
     details: [
       if (reason != null)
@@ -130,7 +133,6 @@ Entry httpEntry({
   );
 }
 
-const _methodWidth = 7;
 const _pathWidth = 46;
 const _durationWidth = 9;
 
@@ -139,6 +141,17 @@ const defaultMaxBodyLines = 14;
 const defaultMaxLineWidth = 110;
 
 String _same(String text) => text;
+
+/// The colour of an HTTP method, as API tools commonly show them: GET blue,
+/// POST green, PUT yellow, PATCH cyan, DELETE red, anything else magenta.
+Tone _methodTone(String method) => switch (method.toUpperCase()) {
+  'GET' => Tone.path,
+  'POST' => Tone.success,
+  'PUT' => Tone.warning,
+  'PATCH' => Tone.accent,
+  'DELETE' => Tone.error,
+  _ => Tone.serverError,
+};
 
 Tone _statusTone(HttpOutcome outcome) => switch (outcome) {
   HttpOutcome.success => Tone.successBold,
