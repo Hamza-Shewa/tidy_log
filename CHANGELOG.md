@@ -1,3 +1,18 @@
+## 0.5.0
+
+### Added
+
+- `nav_labels: false` in `tidy_log.yaml` hides the `NAV` label of route changes (`from /a Pushed route: /b`). The route lines then line up with other Dart lines, or start at the left edge with `level_labels: false`.
+
+### Fixed
+
+- `http_rules` also judge `[DIO] Request:` boxes (`┌` … `└`). Before, only pretty_dio_logger boxes were judged, so an API error inside a 200 showed as a plain green 200 for apps that log in that format.
+
+### Changed
+
+- An HTTP line starts with the path and ends with the method, coloured by kind: GET blue, POST green, PUT yellow, PATCH cyan, DELETE red, others magenta. The method no longer looks like a level label, and it stays visible when a line is shortened to fit the terminal.
+- The README is shorter, with screenshots; the full reference moved to `doc/details.md`.
+
 ## 0.4.0
 
 ### Added
