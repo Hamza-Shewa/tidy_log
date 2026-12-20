@@ -43,7 +43,7 @@ void main() {
       expect(printed, isEmpty);
 
       async.elapse(const Duration(minutes: 5));
-      expect(printed.first, matches(RegExp(r'^POST +/api/pay +! .*15:21:09  h$')));
+      expect(printed.first, matches(RegExp(r'^/api/pay +! .*15:21:09  h  POST$')));
       expect(printed.skip(1), ['    ! no response yet after 10 s', '    body  amount: 5', '          pin: ••••••••']);
     });
   });
@@ -56,7 +56,7 @@ void main() {
       async.elapse(const Duration(seconds: 11));
       answer(log, options);
       expect(waiting(), hasLength(1));
-      expect(printed.last, matches(RegExp(r'^POST +/api/pay +200 ')));
+      expect(printed.last, matches(RegExp(r'^/api/pay +200 .*  POST$')));
     });
   });
 
@@ -71,7 +71,7 @@ void main() {
       expect(async.pendingTimers, isEmpty);
       async.elapse(const Duration(minutes: 1));
       expect(waiting(), isEmpty);
-      expect(printed.where((l) => l.startsWith('POST')), hasLength(2));
+      expect(printed.where(RegExp(r'^/(ok|failed) .*  POST$').hasMatch), hasLength(2));
     });
   });
 

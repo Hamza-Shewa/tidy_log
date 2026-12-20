@@ -118,8 +118,19 @@ final class Renderer {
     );
   }
 
+  /// Shortens [spans] to [max] characters, cutting from the end. Pinned
+  /// spans at the end stay whole and the spans before them give way.
   List<Span> _truncate(List<Span> spans, int? max) {
     if (!color || max == null) return spans;
+    var split = spans.length;
+    while (split > 0 && spans[split - 1].isPinned) {
+      split--;
+    }
+    if (split < spans.length) {
+      final pinned = spans.sublist(split);
+      final room = pinned.fold<int>(0, (sum, s) => sum + s.text.length);
+      if (room < max) return [..._truncate(spans.sublist(0, split), max - room), ...pinned];
+    }
     var used = 0;
     final out = <Span>[];
     for (final span in spans) {

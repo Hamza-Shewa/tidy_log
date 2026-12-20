@@ -190,7 +190,7 @@ void main() {
       'I/flutter (3): └------',
     ]).skip(1).toList();
     expect(out, [
-      '${'POST'.padRight(7)}${'/api/Auth/Signin'.padRight(46)}  401  ${'1,003 ms'.padLeft(9)}  15:21:09  10.0.0.1:4013',
+      '${'/api/Auth/Signin'.padRight(46)}  401  ${'1,003 ms'.padLeft(9)}  15:21:09  10.0.0.1:4013  POST',
       '    body  userId: 1',
       '          pin: ••••••••',
       '          authUserType: 0',
@@ -296,6 +296,8 @@ void main() {
       '$p$rule',
     ];
     List<String> render(List<Entry> entries) => [for (final e in entries) ...plain.render(e)];
+    // The head of the /api/session entry: the path first, the method last.
+    final sessionHead = allOf(startsWith('/api/session '), endsWith('  GET'));
 
     test('a native line inside the box neither splits it nor spills the wrapped token', () {
       final out = clean(
@@ -327,10 +329,11 @@ void main() {
       expect(render(first).where((l) => !l.startsWith('────')), isEmpty);
       expect(pipeline.holdsPartialBox, isTrue);
       final rest = [for (final l in lines.skip(7)) ...pipeline.add(l), ...pipeline.flush()];
-      final all = render([...first, ...rest]).join('\n');
+      final shown = render([...first, ...rest]);
+      final all = shown.join('\n');
       expect(all, isNot(contains('OiIxMjM0')));
       expect(all, isNot(contains('jVmNHl0w5N')));
-      expect(all, contains('GET    /api/session'));
+      expect(shown, contains(sessionHead));
       expect(pipeline.holdsPartialBox, isFalse);
     });
 
@@ -345,7 +348,7 @@ void main() {
       final first = [for (final l in lines.take(7)) ...pipeline.add(l)];
       now = now.add(const Duration(seconds: 3));
       first.addAll(pipeline.flush());
-      expect(render(first).join('\n'), contains('GET    /api/session'));
+      expect(render(first), contains(sessionHead));
       final rest = render([for (final l in lines.skip(7)) ...pipeline.add(l), ...pipeline.flush()]);
       expect(rest, ['    ┊ … 4 more HTTP box lines not shown']);
       final all = render(first).join('\n');
@@ -357,7 +360,8 @@ void main() {
       final lines = response([for (var i = 0; i < 600; i++) '$p║         id: $i,']);
       final out = render([for (final l in lines) ...pipeline.add(l), ...pipeline.finish()]);
       expect(out.where((l) => l.contains('║') || l.contains('id: 599')), isEmpty);
-      expect(out.where((l) => l.startsWith('GET ')), hasLength(1));
+      expect(out.where((l) => l.endsWith('  GET')), hasLength(1));
+      expect(out, contains(sessionHead));
       expect(out.last, matches(RegExp(r'^    ┊ … \d+ more HTTP box lines not shown$')));
       expect(out.length, lessThan(25));
     });
@@ -374,7 +378,7 @@ void main() {
       '$p║  http://h/api/user?name=Jos%E9',
       '$p$rule',
     ]);
-    expect(out.where((l) => l.startsWith('GET ')).single, startsWith('GET    /api/user?name=Jos%E9 '));
+    expect(out.where((l) => l.endsWith('  GET')).single, startsWith('/api/user?name=Jos%E9 '));
   });
 
   test('a multi-line response that is not complete JSON hides what is nested under a secret key', () {

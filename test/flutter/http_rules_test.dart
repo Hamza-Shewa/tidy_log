@@ -6,8 +6,9 @@ import 'package:tidy_log/tidy_log.dart';
 
 import 'fake_adapter.dart';
 
-/// A head line for a plain 200: no ✕ or ! mark after the status.
-final _plain200 = RegExp(r'^POST +/api/Auth/OpenSession +200  ');
+/// A head line for a plain 200: no ✕ or ! mark after the status, and the
+/// method last.
+final _plain200 = RegExp(r'^/api/Auth/OpenSession +200  .*  POST$');
 
 void main() {
   late List<String> printed;
@@ -193,7 +194,9 @@ void main() {
       final broken = ResponseRule.custom((r) => throw StateError('rule bug'));
       final out = await call({'success': false}, rules: [broken, success]);
       expect(out.first, startsWith('WRN Response rule failed: Bad state: rule bug'));
-      expect(out.firstWhere((l) => l.startsWith('POST')), contains('200 ✕'), reason: 'the next rule still runs');
+      final head = out.firstWhere((l) => l.startsWith('/api/Auth/OpenSession '));
+      expect(head, contains('200 ✕'), reason: 'the next rule still runs');
+      expect(head, endsWith('  POST'));
     });
   });
 

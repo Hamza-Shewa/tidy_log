@@ -81,6 +81,7 @@ final class TidyConfig {
     this.redactKeys = defaultRedactKeys,
     this.color = true,
     this.levelLabels = true,
+    this.navLabels = true,
     this.maxWidth = 160,
     this.rules = const [],
     this.httpRules = const [],
@@ -128,11 +129,16 @@ final class TidyConfig {
   /// without colours always has it, or the level would be lost.
   final bool levelLabels;
 
+  /// Whether route changes (`from /a Pushed route: /b`) start with `NAV`.
+  /// Without it they take the blank label column, like other Dart lines.
+  final bool navLabels;
+
   /// Head lines longer than this are shortened in the styled view.
   final int maxWidth;
   final List<LabelRule> rules;
 
-  /// Judge pretty_dio_logger boxes by their response body (`http_rules`),
+  /// Judge the HTTP calls other loggers print (pretty_dio_logger boxes and
+  /// `[DIO] Request:` boxes) by their response body (`http_rules`),
   /// like `ResponseRule.field` does in the app. The first verdict wins.
   final List<FieldRule> httpRules;
 
@@ -152,6 +158,7 @@ final class TidyConfig {
     List<String>? redactKeys,
     bool? color,
     bool? levelLabels,
+    bool? navLabels,
     int? maxWidth,
     List<LabelRule>? rules,
     List<FieldRule>? httpRules,
@@ -168,6 +175,7 @@ final class TidyConfig {
     redactKeys: redactKeys ?? this.redactKeys,
     color: color ?? this.color,
     levelLabels: levelLabels ?? this.levelLabels,
+    navLabels: navLabels ?? this.navLabels,
     maxWidth: maxWidth ?? this.maxWidth,
     rules: rules ?? this.rules,
     httpRules: httpRules ?? this.httpRules,
@@ -210,6 +218,7 @@ final class TidyConfig {
       redactKeys: settings.has('redact_keys') ? (settings.strings('redact_keys') ?? const []) : defaultRedactKeys,
       color: color ?? fileColor ?? true,
       levelLabels: settings.boolean('level_labels') ?? true,
+      navLabels: settings.boolean('nav_labels') ?? true,
       maxWidth: settings.positive('max_width') ?? 160,
       rules: settings.list('rules', 'a list of rules, each with match, label and tone', _labelRule),
       httpRules: settings.list('http_rules', 'a list of rules', _httpRule),

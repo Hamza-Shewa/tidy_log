@@ -29,15 +29,27 @@ enum Tone {
 
 /// A run of text with one tone.
 final class Span {
-  const Span(this.text, [this.tone = Tone.plain]) : isLevelLabel = false;
+  const Span(this.text, [this.tone = Tone.plain]) : isLevelLabel = false, isPinned = false;
 
   /// The level column at the start of a head (`ERR `, or blanks for lines
   /// without a level). A renderer with `levelLabels: false` leaves it out.
-  const Span.levelLabel(this.text, [this.tone = Tone.plain]) : isLevelLabel = true;
+  const Span.levelLabel(this.text, [this.tone = Tone.plain]) : isLevelLabel = true, isPinned = false;
+
+  /// A span at the end of a head that must stay visible, such as the HTTP
+  /// method. A head shortened to fit the terminal cuts the spans before it.
+  const Span.pinned(this.text, [this.tone = Tone.plain]) : isLevelLabel = false, isPinned = true;
 
   final String text;
   final Tone tone;
   final bool isLevelLabel;
+  final bool isPinned;
+
+  /// The same kind of span with other [text].
+  Span withText(String text) => isLevelLabel
+      ? Span.levelLabel(text, tone)
+      : isPinned
+      ? Span.pinned(text, tone)
+      : Span(text, tone);
 
   @override
   String toString() => text;
