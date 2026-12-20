@@ -132,7 +132,8 @@ final class TidyConfig {
   final int maxWidth;
   final List<LabelRule> rules;
 
-  /// Judge pretty_dio_logger boxes by their response body (`http_rules`),
+  /// Judge the HTTP calls other loggers print (pretty_dio_logger boxes and
+  /// `[DIO] Request:` boxes) by their response body (`http_rules`),
   /// like `ResponseRule.field` does in the app. The first verdict wins.
   final List<FieldRule> httpRules;
 

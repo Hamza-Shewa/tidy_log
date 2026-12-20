@@ -1,3 +1,4 @@
+import '../body_rule.dart';
 import '../entry.dart';
 import '../http_entry.dart';
 import '../java_stack.dart';
@@ -189,6 +190,7 @@ final class Restyler {
       }
     }
     if (method == null || url == null) return null;
+    final verdict = response == null ? null : _judge(response);
     return httpEntry(
       method: method,
       url: url,
@@ -198,10 +200,23 @@ final class Restyler {
       time: time,
       body: body.join(' '),
       response: response == null ? null : _wholeSecrets(response),
+      outcome: verdict?.outcome,
+      verdict: verdict?.message,
+      rule: verdict?.rule,
       maxBodyLines: config.httpBodyLines,
       maxLineWidth: config.httpBodyWidth,
       redact: _redactor.apply,
     );
+  }
+
+  /// What the first of `http_rules` that applies says about [response].
+  FieldVerdict? _judge(String response) {
+    if (config.httpRules.isEmpty) return null;
+    final body = bodyFromLines(response.split('\n'));
+    for (final rule in config.httpRules) {
+      if (rule.decide(body) case final verdict?) return verdict;
+    }
+    return null;
   }
 
   /// JSON that came incomplete, on one line when a secret in it spans several,
